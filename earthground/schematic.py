@@ -1,3 +1,4 @@
+import dataclasses
 import logging
 from types import MappingProxyType
 from typing import Dict, Iterator, List, Mapping, Optional, Union
@@ -433,6 +434,38 @@ class Design:
             self._external_drives[new_net_name] = self._external_drives.pop(
                 old_net_name
             )
+        self.layout.tracks = [
+            (
+                dataclasses.replace(item, net_name=new_net_name)
+                if item.net_name == old_net_name
+                else item
+            )
+            for item in self.layout.tracks
+        ]
+        self.layout.vias = [
+            (
+                item._replace(net_name=new_net_name)
+                if item.net_name == old_net_name
+                else item
+            )
+            for item in self.layout.vias
+        ]
+        self.layout.pours = [
+            (
+                item._replace(net_name=new_net_name)
+                if item.net_name == old_net_name
+                else item
+            )
+            for item in self.layout.pours
+        ]
+        self.layout.zones = [
+            (
+                dataclasses.replace(item, net_name=new_net_name)
+                if item.net_name == old_net_name
+                else item
+            )
+            for item in self.layout.zones
+        ]
 
     def _enforce_scoped_net_names(self) -> None:
         """

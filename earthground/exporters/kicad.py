@@ -170,16 +170,16 @@ class KicadExporter:
             )
             self.builder.add_footprint(footprint)
 
-        for track in schematic.layout.tracks:
+        for track in schematic.layout.flatten_tracks():
             self.add_track(track)
 
-        for pour in schematic.layout.pours:
+        for pour in schematic.layout.flatten_pours():
             self.add_pours(pour)
 
-        for zone in schematic.layout.zones:
+        for zone in schematic.layout.flatten_zones():
             self.add_zone(zone)
 
-        for via in schematic.layout.vias:
+        for via in schematic.layout.flatten_vias():
             log.info("Adding via: %s", via)
             self.add_via(via)
 

@@ -257,6 +257,26 @@ def transform_position(position: Position, origin: Position) -> Position:
     return rotate_position(position, origin.angle).translate(origin.x, origin.y)
 
 
+def transform_point(point: LayoutPoint, origin: Position) -> LayoutPoint:
+    transformed = transform_position(Position(point.x, point.y, 0), origin)
+    return LayoutPoint(transformed.x, transformed.y)
+
+
+def combine_copper_layer(
+    parent_layer: Layer, child_layer: str, layer_count: int
+) -> str:
+    if parent_layer == Layer.TOP:
+        return child_layer
+    if child_layer == "F.Cu":
+        return "B.Cu"
+    if child_layer == "B.Cu":
+        return "F.Cu"
+    if child_layer.startswith("In") and child_layer.endswith(".Cu"):
+        index = int(child_layer[2:-3])
+        return f"In{layer_count - 1 - index}.Cu"
+    return child_layer
+
+
 class Layout:
     def __init__(self, design: "sch_lib.Design") -> None:
         self.design: sch_lib.Design = design
@@ -518,6 +538,83 @@ class Layout:
                         layer=combine_layer(module_layout.layer, item.layer),
                     )
                 )
+        return flattened
+
+    def flatten_tracks(self) -> list[Track]:
+        flattened = list(self.tracks)
+        for cid, component in self.design.components.items():
+            if not isinstance(component, cmp.ModuleComponent):
+                continue
+            module_layout = self.get_placement(cid)
+            origin = module_layout.component
+            for item in component.parent.layout.flatten_tracks():
+                common = {
+                    "start": transform_point(item.start, origin),
+                    "end": transform_point(item.end, origin),
+                    "width": item.width,
+                    "layer": combine_copper_layer(
+                        module_layout.layer, item.layer, self.layer_count
+                    ),
+                    "net_name": item.net_name,
+                    "locked": item.locked,
+                }
+                if isinstance(item, TrackSegment):
+                    flattened.append(TrackSegment(**common))
+                elif isinstance(item, TrackArc):
+                    flattened.append(
+                        TrackArc(**common, mid=transform_point(item.mid, origin))
+                    )
+                else:  # pragma: no cover - protected by the Track union
+                    raise TypeError(f"Unsupported track: {type(item)}")
+        return flattened
+
+    def flatten_vias(self) -> list[ViaConfig]:
+        flattened = list(self.vias)
+        for cid, component in self.design.components.items():
+            if not isinstance(component, cmp.ModuleComponent):
+                continue
+            origin = self.get_placement(cid).component
+            for item in component.parent.layout.flatten_vias():
+                flattened.append(
+                    item._replace(location=transform_position(item.location, origin))
+                )
+        return flattened
+
+    def flatten_zones(self) -> list[Zone]:
+        flattened = list(self.zones)
+        for cid, component in self.design.components.items():
+            if not isinstance(component, cmp.ModuleComponent):
+                continue
+            module_layout = self.get_placement(cid)
+            for item in component.parent.layout.flatten_zones():
+                flattened.append(
+                    dataclasses.replace(
+                        item,
+                        layers=tuple(
+                            combine_copper_layer(
+                                module_layout.layer, layer, self.layer_count
+                            )
+                            for layer in item.layers
+                        ),
+                        outline=tuple(
+                            transform_point(point, module_layout.component)
+                            for point in item.outline
+                        ),
+                    )
+                )
+        return flattened
+
+    def flatten_pours(self) -> list[PourLayer]:
+        flattened = list(self.pours)
+        for cid, component in self.design.components.items():
+            if not isinstance(component, cmp.ModuleComponent):
+                continue
+            module_layout = self.get_placement(cid)
+            for item in component.parent.layout.flatten_pours():
+                layer = item.layer
+                if module_layout.layer == Layer.BOTTOM:
+                    layer = self.layer_count + 1 - layer
+                flattened.append(item._replace(layer=layer))
         return flattened
 
     def flatten_fab(self) -> list[FabLine | FabText]:

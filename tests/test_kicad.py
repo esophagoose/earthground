@@ -319,6 +319,83 @@ def test_exporter_adds_tracks_arcs_and_polygonal_zones():
     assert zone.locked is True
 
 
+def test_exporter_flattens_module_copper_with_placement_and_net_scope():
+    module = Design("Routing module", "RT")
+    module.add_net("SIG")
+    module.layout.tracks.extend(
+        [
+            layout_lib.TrackSegment(
+                start=layout_lib.LayoutPoint(1, 2),
+                end=layout_lib.LayoutPoint(3, 4),
+                width=0.25,
+                layer="F.Cu",
+                net_name="SIG",
+            ),
+            layout_lib.TrackArc(
+                start=layout_lib.LayoutPoint(3, 4),
+                mid=layout_lib.LayoutPoint(4, 5),
+                end=layout_lib.LayoutPoint(5, 4),
+                width=0.2,
+                layer="B.Cu",
+                net_name="SIG",
+            ),
+        ]
+    )
+    module.layout.vias.append(
+        layout_lib.ViaConfig(
+            location=layout_lib.Position(2, 3, 0),
+            net_name="SIG",
+            hole_size=0.6,
+            drill_size=0.3,
+        )
+    )
+    module.layout.zones.append(
+        layout_lib.Zone(
+            net_name="SIG",
+            layers=("F.Cu",),
+            outline=(
+                layout_lib.LayoutPoint(0, 0),
+                layout_lib.LayoutPoint(2, 0),
+                layout_lib.LayoutPoint(0, 2),
+            ),
+        )
+    )
+    module.layout.pours.append(layout_lib.PourLayer(net_name="SIG", layer=1))
+
+    design = Design("TEST")
+    design.add_module(module)
+    design.layout.outline = layout_lib.BoundingBox(x1=0, y1=0, x2=30, y2=40)
+    design.layout.placement["RT1"] = layout_lib.Placement(
+        position=layout_lib.Position(10, 20, 90),
+        layer=layout_lib.Layer.BOTTOM,
+    )
+
+    exporter = kicad.KicadExporter(design)
+    exporter.convert_to_kicad(design)
+
+    segment, arc = exporter.board.track[:2]
+    assert segment.start == Point(x=8, y=21)
+    assert segment.end == Point(x=6, y=23)
+    assert segment.layer == "B.Cu"
+    assert segment.net == "RT1_SIG"
+    assert arc.mid == Point(x=5, y=24)
+    assert arc.layer == "F.Cu"
+    assert arc.net == "RT1_SIG"
+    via = next(item for item in exporter.board.track if isinstance(item, pcb.TrackVia))
+    assert via.at == pcb.Position(x=7, y=22)
+    assert via.net == "RT1_SIG"
+    pour, zone = exporter.board.zone
+    assert pour.layer == "B.Cu"
+    assert pour.net == "RT1_SIG"
+    assert zone.layer == "B.Cu"
+    assert zone.net == "RT1_SIG"
+    assert zone.polygon == [
+        Point(x=10, y=20),
+        Point(x=10, y=22),
+        Point(x=8, y=20),
+    ]
+
+
 def test_exporter_rejects_track_on_unavailable_copper_layer():
     design = Design("TEST")
     design.layout.tracks.append(
