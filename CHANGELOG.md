@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `earthground kicad place` now loads design files through the shared project
   loader, matching other commands for design-class discovery and project-root
   imports.
+- Interactive placement boards now hide footprint silkscreen and fabrication
+  text so component movement and routing are not obscured by generated labels.
 
 ## [0.10.4] - 2026-08-04
 

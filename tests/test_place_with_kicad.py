@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import yaml
 
 import earthground.layout as layout_lib
+import earthground.tools.place_with_kicad as place_module
 from earthground.cli import main as cli_main
 from earthground.schematic import Design
 from earthground.library.integrated_circuits.voltage_regulators.linear import lm317
@@ -54,6 +55,34 @@ design = Design(DESIGN_NAME)
     design = PlaceWithKicad.load_design_from_script(design_file)
 
     assert design.name == "Imported placement board"
+
+
+def test_export_board_hides_silkscreen_and_fab_text(tmp_path, monkeypatch):
+    observed = {}
+
+    class FakeExporter:
+        def __init__(self, design, **kwargs):
+            observed["design"] = design
+            observed["options"] = kwargs
+
+        def save(self, *, output_folder):
+            observed["output_folder"] = output_folder
+
+    monkeypatch.setattr(place_module.kicad_exporter, "KicadExporter", FakeExporter)
+    tool = PlaceWithKicad(script_path=tmp_path / "board.py")
+    tool.design = Design("Placement board")
+
+    output = tool.export_board()
+
+    assert observed == {
+        "design": tool.design,
+        "options": {
+            "add_silkscreen_text": False,
+            "add_fab_text": False,
+        },
+        "output_folder": str(tmp_path),
+    }
+    assert output == tmp_path / "Placement board.kicad_pcb"
 
 
 def test_merge_yaml_changes_updates_only_changed_entries():

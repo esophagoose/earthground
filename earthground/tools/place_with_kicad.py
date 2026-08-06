@@ -528,7 +528,11 @@ class PlaceWithKicad:
         if self.design is None:
             raise ValueError("design must be loaded before exporting the board")
         pcb_dir = self.script_path.parent
-        kicad_exporter.KicadExporter(self.design).save(output_folder=str(pcb_dir))
+        kicad_exporter.KicadExporter(
+            self.design,
+            add_silkscreen_text=False,
+            add_fab_text=False,
+        ).save(output_folder=str(pcb_dir))
         self.pcb_path = pcb_dir / f"{self.design.name}.kicad_pcb"
         return self.pcb_path
 
