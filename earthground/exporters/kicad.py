@@ -313,6 +313,24 @@ class KicadExporter:
                         layer="F.SilkS",
                     )
 
+            bbox = component.footprint.get_bbox()
+            courtyard_corners = [
+                Point(x=bbox.x1, y=bbox.y1),
+                Point(x=bbox.x2, y=bbox.y1),
+                Point(x=bbox.x2, y=bbox.y2),
+                Point(x=bbox.x1, y=bbox.y2),
+            ]
+            for start, end in zip(
+                courtyard_corners,
+                courtyard_corners[1:] + courtyard_corners[:1],
+            ):
+                footprint_builder.add_line(
+                    start,
+                    end,
+                    layer="F.CrtYd",
+                    width=0.05,
+                )
+
         reference = footprint_builder.reference
         if reference is not None:
             _set_text_hidden(reference, not add_silkscreen_text)

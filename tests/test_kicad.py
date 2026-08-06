@@ -43,6 +43,51 @@ def test_parse_footprint():
     assert footprint.pads[1].net.name == "NET_B"
 
 
+def test_parse_native_footprint_adds_courtyard_from_bounding_box():
+    design = Design("TEST")
+    component = cmp.Resistor(100)
+    component.footprint = pfp.PassiveSmd(pfp.PassivePackage.R0805)
+    design.add_component(component)
+
+    footprint = kicad.KicadExporter(design).parse_footprint(design, component)
+
+    bbox = component.footprint.get_bbox()
+    courtyard = [item for item in footprint.fp_line if item.layer == "F.CrtYd"]
+    assert len(courtyard) == 4
+    assert {
+        (line.start.x, line.start.y, line.end.x, line.end.y) for line in courtyard
+    } == {
+        (bbox.x1, bbox.y1, bbox.x2, bbox.y1),
+        (bbox.x2, bbox.y1, bbox.x2, bbox.y2),
+        (bbox.x2, bbox.y2, bbox.x1, bbox.y2),
+        (bbox.x1, bbox.y2, bbox.x1, bbox.y1),
+    }
+    assert all(line.stroke.width == 0.05 for line in courtyard)
+
+
+def test_parse_imported_kicad_footprint_does_not_add_courtyard():
+    design = Design("TEST")
+    component = cmp.Component("U")
+    component.footprint = KicadFootprint(
+        "Test",
+        "Imported",
+        """
+        (footprint "Imported"
+          (version 20240108)
+          (generator "test")
+          (layer "F.Cu")
+          (fp_text reference "REF**" (at 0 1 0) (layer "F.SilkS")
+            (effects (font (size 1 1) (thickness 0.15))))
+        )
+        """.strip(),
+    )
+    design.add_component(component)
+
+    footprint = kicad.KicadExporter(design).parse_footprint(design, component)
+
+    assert not [item for item in footprint.fp_line if item.layer.endswith(".CrtYd")]
+
+
 def test_strict_export_rejects_fallback_placement():
     design = Design("STRICT")
     design.add_component(cmp.Resistor("1k"))
