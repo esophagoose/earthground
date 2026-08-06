@@ -10,7 +10,6 @@ Usage:
 
 import argparse
 import dataclasses
-import importlib.util
 import math
 import os
 import pathlib
@@ -62,29 +61,11 @@ class PlaceWithKicad:
 
     @staticmethod
     def load_design_from_script(script_path: str | pathlib.Path) -> sch_lib.Design:
-        path = pathlib.Path(script_path).resolve()
-        if not path.exists():
-            raise FileNotFoundError(f"Design file not found: {path}")
+        # Import lazily to avoid a module cycle while earthground.cli registers
+        # this command in its hierarchical parser.
+        from earthground.cli.compile_project import load_design_file
 
-        spec = importlib.util.spec_from_file_location("_user_design", str(path))
-        module = importlib.util.module_from_spec(spec)
-
-        sys.path.insert(0, str(path.parent))
-        spec.loader.exec_module(module)
-
-        for name in ("design", "schematic"):
-            obj = getattr(module, name, None)
-            if isinstance(obj, sch_lib.Design):
-                return obj
-
-        for obj in vars(module).values():
-            if isinstance(obj, sch_lib.Design):
-                return obj
-
-        raise ValueError(
-            "Could not find a Design object in the design file. "
-            "Define a module-level variable named 'design' or 'schematic'."
-        )
+        return load_design_file(script_path).design
 
     @staticmethod
     def build_description_map(design: sch_lib.Design) -> dict[str, str]:

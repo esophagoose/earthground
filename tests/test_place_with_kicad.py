@@ -9,6 +9,53 @@ from earthground.library.integrated_circuits.voltage_regulators.linear import lm
 from earthground.tools.place_with_kicad import PlaceWithKicad
 
 
+def test_load_design_from_script_uses_shared_design_class_discovery(tmp_path):
+    config = tmp_path / ".earthground" / "config.yaml"
+    config.parent.mkdir()
+    config.write_text("kicad: {}\n", encoding="utf-8")
+    design_file = tmp_path / "board.py"
+    design_file.write_text(
+        """
+from earthground.schematic import Design
+
+class PlacementBoard(Design):
+    def __init__(self):
+        super().__init__("Placement board")
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    design = PlaceWithKicad.load_design_from_script(design_file)
+
+    assert isinstance(design, Design)
+    assert design.name == "Placement board"
+
+
+def test_load_design_from_script_uses_shared_project_import_root(tmp_path):
+    tmp_path.joinpath(".git").mkdir()
+    config = tmp_path / ".earthground" / "config.yaml"
+    config.parent.mkdir()
+    config.write_text("kicad: {}\n", encoding="utf-8")
+    settings = tmp_path / "library" / "settings.py"
+    settings.parent.mkdir()
+    settings.write_text("DESIGN_NAME = 'Imported placement board'\n", encoding="utf-8")
+    design_file = tmp_path / "boards" / "board.py"
+    design_file.parent.mkdir()
+    design_file.write_text(
+        """
+from earthground.schematic import Design
+from library.settings import DESIGN_NAME
+
+design = Design(DESIGN_NAME)
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    design = PlaceWithKicad.load_design_from_script(design_file)
+
+    assert design.name == "Imported placement board"
+
+
 def test_merge_yaml_changes_updates_only_changed_entries():
     existing = {
         "R1": {"x": 1.0, "y": 2.0, "layer": "TOP", "rotation": 0.0},

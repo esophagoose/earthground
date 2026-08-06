@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and writes deterministic, regenerable layout snapshots, replacing the
   standalone `place_with_kicad` console command.
 
+### Fixed
+
+- `earthground kicad place` now loads design files through the shared project
+  loader, matching other commands for design-class discovery and project-root
+  imports.
+
 ## [0.10.4] - 2026-08-04
 
 ### Fixed
