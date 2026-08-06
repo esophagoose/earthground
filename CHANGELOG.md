@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- KiCad exports now generate courtyard outlines from the bounding boxes of
-  Earthground-native footprints while preserving imported KiCad courtyards.
+- KiCad exports now generate courtyard outlines 0.2 mm outside the bounding
+  boxes of Earthground-native footprints while preserving imported KiCad
+  courtyards.
 - Versioned layout YAML can store straight and arc tracks, through vias, and
   ordinary single-layer copper zones alongside component placements.
 - `earthground kicad place` detects supported copper changes through KiCad IPC

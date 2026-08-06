@@ -314,11 +314,24 @@ class KicadExporter:
                     )
 
             bbox = component.footprint.get_bbox()
+            courtyard_clearance = 0.2
             courtyard_corners = [
-                Point(x=bbox.x1, y=bbox.y1),
-                Point(x=bbox.x2, y=bbox.y1),
-                Point(x=bbox.x2, y=bbox.y2),
-                Point(x=bbox.x1, y=bbox.y2),
+                Point(
+                    x=bbox.x1 - courtyard_clearance,
+                    y=bbox.y1 - courtyard_clearance,
+                ),
+                Point(
+                    x=bbox.x2 + courtyard_clearance,
+                    y=bbox.y1 - courtyard_clearance,
+                ),
+                Point(
+                    x=bbox.x2 + courtyard_clearance,
+                    y=bbox.y2 + courtyard_clearance,
+                ),
+                Point(
+                    x=bbox.x1 - courtyard_clearance,
+                    y=bbox.y2 + courtyard_clearance,
+                ),
             ]
             for start, end in zip(
                 courtyard_corners,

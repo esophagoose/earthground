@@ -57,10 +57,10 @@ def test_parse_native_footprint_adds_courtyard_from_bounding_box():
     assert {
         (line.start.x, line.start.y, line.end.x, line.end.y) for line in courtyard
     } == {
-        (bbox.x1, bbox.y1, bbox.x2, bbox.y1),
-        (bbox.x2, bbox.y1, bbox.x2, bbox.y2),
-        (bbox.x2, bbox.y2, bbox.x1, bbox.y2),
-        (bbox.x1, bbox.y2, bbox.x1, bbox.y1),
+        (bbox.x1 - 0.2, bbox.y1 - 0.2, bbox.x2 + 0.2, bbox.y1 - 0.2),
+        (bbox.x2 + 0.2, bbox.y1 - 0.2, bbox.x2 + 0.2, bbox.y2 + 0.2),
+        (bbox.x2 + 0.2, bbox.y2 + 0.2, bbox.x1 - 0.2, bbox.y2 + 0.2),
+        (bbox.x1 - 0.2, bbox.y2 + 0.2, bbox.x1 - 0.2, bbox.y1 - 0.2),
     }
     assert all(line.stroke.width == 0.05 for line in courtyard)
 
