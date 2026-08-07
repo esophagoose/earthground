@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-08-06
+
 ### Added
 
+- Live pad anchors with courtyard-aware relative placement, pad alignment, and
+  net-checked `track_between` copper that follows hierarchy transforms.
+- `earthground query` board-frame pad/block geometry and deterministic MST
+  airwire metrics, including JSON output.
+- `earthground place iterate` for strict export, KiCad DRC with justified YAML
+  waivers, courtyard-margin diffs, two-sided renders, and placement metrics.
+- `earthground lint footprints` for footprint metadata, courtyard, pad
+  containment, intrinsic-clearance, and 3D-model checks.
 - KiCad exports now generate courtyard outlines 0.2 mm outside the bounding
   boxes of Earthground-native footprints while preserving imported KiCad
   courtyards.

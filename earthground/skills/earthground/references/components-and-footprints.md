@@ -113,6 +113,25 @@ When adding a footprint:
 4. Test bounding box, pad geometry/count, rotation, and bottom-side behavior where relevant.
 5. Add or reuse manufacturer-specific footprints only when the generic geometry cannot express the package correctly.
 
+Run footprint hygiene checks on new or converted KiCad assets:
+
+```bash
+earthground lint footprints path/to/library.pretty \
+  --house-clearance 0.2 --waivers footprint_waivers.yaml
+```
+
+Missing `name`/`description`, missing courtyard, pads outside the courtyard,
+and intrinsic pad clearance below the house minimum are errors. Zero-size pads,
+a courtyard smaller than the pad bounds, and a missing 3D model are warnings.
+Clearance waivers use the exact reported fingerprint and require a non-empty
+justification that records the reviewed vendor land pattern. Do not waive a
+whole converted-footprint family by message substring.
+
+For in-memory native/imported footprints, opt into the blocking subset with
+`design.validate(check_footprint_lint=True)`. Native footprints use the same
+0.2 mm pad-bounds courtyard that the exporter emits; imported footprints must
+carry actual `F.CrtYd` or `B.CrtYd` geometry.
+
 ## Library hygiene
 
 - Use absolute `earthground.*` imports.
@@ -120,5 +139,7 @@ When adding a footprint:
 - Do not copy stale examples that import `common`, top-level `library`, or `earthground.library.headers`.
 - Use positive/negative rail naming `P<voltage>` or `N<voltage>` with `V` as decimal, for example `P5V0`, `P3V3`, `N1V2`.
 - Test the library import sweep after adding a module: `uv run pytest tests/test_library_imports.py`.
+- Run `earthground lint footprints` for new or changed `.kicad_mod` assets and
+  review every clearance waiver justification.
 - Store `lead_time` only as `sv.weeks(...)`; legacy floats and strings are intentionally unsupported and should be migrated.
 - Set `lifecycle` with `cmp.Lifecycle`, plus `manufacturer`, `description`, `datasheet`, optional `datasheet_revision`/`datasheet_sha256`, `alternates`, and `distributor_ids` when known. Do not invent metadata merely to satisfy sourcing validation.

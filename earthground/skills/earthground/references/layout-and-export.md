@@ -19,6 +19,28 @@ An omitted placement makes the component float into deterministic fallback place
 
 Reference-text orientation is an edge (`TOP`, `BOTTOM`, `LEFT`, `RIGHT`, `CENTER`), not text rotation. The code computes its offset based on footprint bounds and component rotation.
 
+Prefer live geometry when placement depends on another part:
+
+```python
+design.layout.place_beside(monitor, converter, side="below", gap=0.5)
+design.layout.align_pads(monitor.pad(10), shunt.pad(1), axis="x")
+design.layout.track_between(
+    shunt.pad(1),
+    monitor.pad(10),
+    width=0.25,
+    layer="F.Cu",
+    waypoints=[layout.LayoutPoint(4.0, 2.0)],
+)
+```
+
+`place_beside` uses courtyard bounds and accepts direct components or module
+`Design` objects. `align_pads` moves the first direct component on the selected
+axis. `track_between` resolves endpoints when copper is flattened, so component
+moves, footprint pad revisions, and parent-module rotations are reflected in
+the board. It raises when a pad is missing, physically ambiguous, unconnected,
+or on a different net. Waypoints remain coordinates in the owning layout's
+frame; no call site should copy exported pad coordinates into an endpoint.
+
 ## Placement YAML
 
 ```yaml
@@ -115,3 +137,33 @@ Repository tools include `earthground kicad place` and `get_kicad_layout`.
 These depend on KiCad/IPC and local application state. Read their current CLI
 and tests before invocation. Do not launch or modify an interactive KiCad
 session merely to answer or diagnose unless the user asks for that workflow.
+
+## Geometry queries and repeatable placement iteration
+
+Use the board-frame resolver rather than reimplementing KiCad rotation or
+bottom-side mirroring:
+
+```bash
+earthground query design.py --pads CH1_R3,CH1_U1
+earthground query design.py --blocks --json
+earthground query design.py --airwires
+```
+
+Pad output includes center, size, rotation, net, and copper layer. Block output
+includes the top-level courtyard union, placement origin and center offset, and
+port-connected physical pads. Airwire output is a deterministic Euclidean
+minimum-spanning-tree length per board net.
+
+For a normal placement edit loop, prefer:
+
+```bash
+earthground place iterate design.py \
+  --baseline drc_waivers.yaml --courtyard-gap 0.25
+```
+
+This requires explicit placement and `kicad-cli`. It exports, runs JSON DRC,
+filters only justified fingerprint waivers, checks courtyard margins, renders
+top and bottom, computes total/worst/net-class airwires, and diffs against the
+previous state under `.earthground/placement`. Never create a broad waiver from
+description text alone: use the exact printed fingerprint, optionally the
+footprint reference, and record why the underlying land pattern is acceptable.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Earthground Placement Iteration"
+  short_description: "Run repeatable PCB placement checks"
+  default_prompt: "Use $earthground-place to run and interpret a PCB placement iteration."

@@ -30,8 +30,8 @@ Read every reference implicated by the task before editing. Search the repositor
 3. Connect pins through the owning design. Use `join_net(pin, name)` for one pin, `connect([...], name)` for several pins, and `connect_bus([...])` only for equal named-tuple bus types.
 4. Use component pin helpers or `pins.by_name(...)` where semantic names exist. Integer indexing is physical and normally one-based; do not substitute iteration position for a physical pin number.
 5. Declare known rails, ambient range, external drives, strap expectations, and signal-integrity constraints before analysis. Do not invent missing datasheet or stack-up facts.
-6. Add placements through `design.layout`, then set outline/layers/pours/vias/fab data as required.
-7. Run report APIs first when `Unknown` results need investigation, then call `design.validate(...)` with the electrical, strap, contract, and sourcing checks appropriate to the design. These strict checks are opt-in.
+6. Add placements through `design.layout`, preferring live pad anchors and courtyard-aware relative placement over copied board coordinates. Then set outline/layers/pours/vias/fab data as required.
+7. Run report APIs first when `Unknown` results need investigation, then call `design.validate(...)` with the electrical, strap, contract, sourcing, and footprint-lint checks appropriate to the design. These strict checks are opt-in.
 8. Export to a dedicated output directory that already exists. Do not overwrite user artifacts unless requested.
 
 ## Extend the library
@@ -45,6 +45,7 @@ Avoid mutable component instances as default arguments in new APIs. Avoid reusin
 - Run the narrowest affected tests first: `uv run pytest tests/test_<area>.py`.
 - Run `uv run pytest` after cross-cutting schematic, component, hierarchy, layout, or exporter changes.
 - Run the actual example/module or export path for user-facing generated artifacts.
+- For placement changes, query board-frame pads or airwire lengths and use the one-command placement iteration when KiCad CLI is available.
 - Use `uv run black --check <changed-python-paths>` for Python changes; format only files in scope.
 - Report generated files, unresolved `Unknown` results, explicit waivers, and any validation options intentionally relaxed.
 

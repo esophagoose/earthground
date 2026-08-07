@@ -212,6 +212,12 @@ class Component:
         self.parent = parent
         self._placed = True
 
+    def pad(self, number: str | int):
+        """Return a live pad anchor for placement and canned copper."""
+        from earthground.geometry import PadReference
+
+        return PadReference(self, str(number))
+
     def set_pins(self, nets: List[str] | Dict[str, str | Pin]) -> "Component":
         """
         Sets the pins for the component based on a list of net names or a dictionary mapping pin names to net names.

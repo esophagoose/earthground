@@ -1,0 +1,4 @@
+interface:
+  display_name: "Earthground Query"
+  short_description: "Inspect resolved PCB geometry and airwires"
+  default_prompt: "Use $earthground-query to inspect resolved pad, block, or airwire geometry."

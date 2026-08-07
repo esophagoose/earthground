@@ -36,6 +36,18 @@ from earthground.cli.analysis_reports import (
     run_straps_args,
     run_thermal_args,
 )
+from earthground.cli.query import (
+    configure_query_parser,
+    run_parsed_args as run_query_args,
+)
+from earthground.cli.lint_footprints import (
+    configure_lint_footprints_parser,
+    run_parsed_args as run_lint_footprints_args,
+)
+from earthground.cli.place import (
+    configure_place_workflow_parser,
+    run_parsed_args as run_place_workflow_args,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -83,6 +95,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     configure_thermal_parser(thermal)
 
+    query = commands.add_parser(
+        "query", help="Query resolved board-frame placement geometry"
+    )
+    configure_query_parser(query)
+
+    lint = commands.add_parser("lint", help="Lint Earthground source assets")
+    lint_commands = lint.add_subparsers(dest="lint_command", required=True)
+    lint_footprints = lint_commands.add_parser(
+        "footprints", help="Check footprint metadata, courtyard, and pad geometry"
+    )
+    configure_lint_footprints_parser(lint_footprints)
+
+    place_workflow = commands.add_parser(
+        "place", help="Run repeatable placement workflows"
+    )
+    configure_place_workflow_parser(place_workflow)
+
     export = commands.add_parser("export", help="Export an Earthground design project")
     export_commands = export.add_subparsers(dest="export_command", required=True)
     export_kicad = export_commands.add_parser(
@@ -110,6 +139,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return run_straps_args(args)
     if args.earthground_command == "thermal":
         return run_thermal_args(args)
+    if args.earthground_command == "query":
+        return run_query_args(args)
+    if args.earthground_command == "lint":
+        return run_lint_footprints_args(args)
+    if args.earthground_command == "place":
+        return run_place_workflow_args(args)
     if args.earthground_command == "export":
         return run_kicad_export_args(args)
     if args.earthground_command == "skills":

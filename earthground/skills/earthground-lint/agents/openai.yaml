@@ -1,0 +1,4 @@
+interface:
+  display_name: "Earthground Footprint Lint"
+  short_description: "Check footprint geometry and hygiene"
+  default_prompt: "Use $earthground-lint to lint KiCad footprint assets and review waivers."

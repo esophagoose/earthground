@@ -29,6 +29,10 @@
 | Nested refdes repeats a prefix | Wrapper and child have the same short name | This preserves both hierarchy segments; assign distinct short names if shorter refdes are required. |
 | Missing footprint at validation/export | Part lacks footprint or invalid passive size | Set a footprint/package size; do not hide it with validation flags. |
 | Placement not applied | Used `component.refdes` instead of design map key | Capture the key from `design.components` or known insertion refdes. |
+| Canned track detached after moving a part | Endpoint was stored as a literal coordinate | Replace it with `layout.track_between(component.pad(...), ...)`; net mismatch or missing pads should fail the build. |
+| Rotated/bottom pad coordinate disagrees with KiCad | Reimplemented rotation or trusted a secondary absolute-position helper | Use `earthground query ... --pads ... --json`, which shares the export transform. |
+| Placement loop repeats known DRC noise | No justified fingerprint baseline | Add only the exact reported fingerprint, optional footprint, and engineering justification to the reviewed YAML baseline. |
+| Courtyard checks miss a component body | Footprint has no valid courtyard | Run `earthground lint footprints`; fix the asset instead of maintaining a comment-only keep-out. |
 | Exporter rejects `positions=` | README API is stale | Populate `design.layout.placement`. |
 | Output write fails | Export directory does not exist | Create a narrow, explicit output directory first. |
 | Wrong JLCPCB bottom layer | Current exporter hardcodes `top` | Implement layer mapping with a regression test or report limitation. |
@@ -44,6 +48,9 @@ Choose checks based on the change:
 - Footprint: test pad count/indexes, dimensions/bounds, aperture/hole, rotation, and KiCad conversion.
 - Hierarchy: run `tests/test_module_net_names.py`, layout flattening tests, and an exporter test.
 - Layout/YAML: run `tests/test_layout_yaml.py`, bottom-layer tests when relevant, and parse the emitted board.
+- Placement geometry/tooling: run `tests/test_placement_tooling.py`, query JSON,
+  and compare transformed pad centers with KiCad DRC/Gerber positions when the
+  transform changes.
 - KiCad exporter: run focused schematic/PCB exporter tests plus `tests/test_kicad.py`.
 - Standard values/typed pins/ERC: run `tests/test_standard_values.py`, `tests/test_ratings.py`, `tests/test_pins.py`, and `tests/test_electrical_validation.py` as implicated.
 - Contracts, straps, and thermal: search for and run the focused analysis and CLI tests covering those APIs.
@@ -68,6 +75,8 @@ Use `uv run pytest -k <term>` for narrow iteration. Do not format the whole repo
 - For `.kicad_pro`/`.kicad_dru`, confirm manual content survives and only Earthground-owned classes, patterns, and the marked rule block change.
 - For CSV, inspect headers, designator ordering, coordinates, side, DNP policy, and whether the file is BOM or placement data.
 - For visual/interactive workflows, supplement but never replace structural assertions with screenshots.
+- For `place iterate`, inspect unwaived DRC fingerprints, courtyard-margin
+  failures/regressions, airwire deltas, outline utilization, and both renders.
 
 ## Known code/documentation hazards
 

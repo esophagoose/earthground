@@ -96,6 +96,31 @@ class KicadFootprint(ft.BaseFootprint):
             return BoundingBox(-0.5, -0.5, 0.5, 0.5)
         return super().get_bbox()
 
+    def get_courtyard_bbox(self) -> BoundingBox | None:
+        """Return the union of KiCad front/back courtyard primitives."""
+        points: list[tuple[float, float]] = []
+        for attribute in ("fp_line", "fp_rect", "fp_arc", "fp_circle"):
+            for item in getattr(self.footprint, attribute, ()):
+                if item.layer not in {"F.CrtYd", "B.CrtYd"}:
+                    continue
+                for point_name in ("start", "mid", "end", "center"):
+                    point = getattr(item, point_name, None)
+                    if point is not None:
+                        points.append((point.x, point.y))
+        for item in getattr(self.footprint, "fp_poly", ()):
+            if item.layer not in {"F.CrtYd", "B.CrtYd"}:
+                continue
+            for point in getattr(item, "points", ()):
+                points.append((point.x, point.y))
+        if not points:
+            return None
+        return BoundingBox(
+            min(point[0] for point in points),
+            min(point[1] for point in points),
+            max(point[0] for point in points),
+            max(point[1] for point in points),
+        )
+
 
 class KicadImporter:
     def __init__(

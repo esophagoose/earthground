@@ -906,6 +906,7 @@ class Design:
         check_straps=False,
         check_contracts=False,
         check_sourcing=False,
+        check_footprint_lint=False,
     ):
         errors = []
         errors.extend(signal_integrity.validate_design(self))
@@ -936,6 +937,17 @@ class Design:
             )
         if check_sourcing:
             errors.extend(str(check) for check in self.sourcing_report().blocking)
+        if check_footprint_lint:
+            from earthground.footprint_lint import lint_footprint
+
+            for component in components:
+                if component.virtual or component.footprint is None:
+                    continue
+                errors.extend(
+                    str(issue)
+                    for issue in lint_footprint(component.footprint)
+                    if issue.severity == "error"
+                )
         if errors:
             header = f" {self.name.upper()} VALIDATION FAILED "
             log.error("")

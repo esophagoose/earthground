@@ -57,6 +57,8 @@ class BoundingBox(NamedTuple):
 
 class BaseFootprint:
     def __init__(self) -> None:
+        self.name = ""
+        self.description = ""
         self.pads: Dict[str, Pad] = {}
         self.paste = 0  # None = no paste, 1 == 1mm reduction from pad
         self.silk = []
@@ -89,6 +91,23 @@ class BaseFootprint:
             max_x = max(max_x, pad.location[0] + hw)
             max_y = max(max_y, pad.location[1] + hh)
         return BoundingBox(min_x, min_y, max_x, max_y)
+
+    def get_courtyard_bbox(self) -> BoundingBox | None:
+        """Return the local courtyard bounds used by generated footprints.
+
+        Earthground's KiCad exporter emits a 0.2 mm courtyard around the pad
+        bounds for native footprints, so this is the same geometry placement
+        tooling should use before export.
+        """
+        if not self.pads:
+            return None
+        bbox = self.get_bbox()
+        return BoundingBox(
+            bbox.x1 - 0.2,
+            bbox.y1 - 0.2,
+            bbox.x2 + 0.2,
+            bbox.y2 + 0.2,
+        )
 
 
 class EP(NamedTuple):

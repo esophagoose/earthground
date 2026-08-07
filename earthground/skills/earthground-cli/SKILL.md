@@ -15,6 +15,9 @@ specialized skill.
 | ------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `earthground`                         | Top-level command hierarchy.         | Starting any Earthground CLI task or discovering available integrations.                              | [Earthground CLI](./SKILL.md)                                                           |
 | `earthground compile`                 | Load and validate a design project.  | The project design class must be constructed and checked for schematic errors.                        | [Earthground CLI](./SKILL.md)                                                           |
+| `earthground query`                   | Query resolved PCB geometry.         | Board-frame pads, top-level courtyard blocks, or MST airwire lengths are needed without parsing KiCad. | [Earthground Query](../earthground-query/SKILL.md)                                      |
+| `earthground place iterate`           | Run a placement iteration.           | Export, KiCad DRC, waiver filtering, courtyard margins, renders, and placement metrics should run together. | [Earthground Placement Iteration](../earthground-place/SKILL.md)                     |
+| `earthground lint footprints`         | Lint footprint assets.               | Metadata, courtyard, pad containment/clearance, or 3D-model hygiene must be checked locally or in CI. | [Earthground Footprint Lint](../earthground-lint/SKILL.md)                              |
 | `earthground export`                  | Select project export commands.      | A validated Earthground design must be converted to another design format.                            | [Earthground Export](../earthground-export/SKILL.md)                                    |
 | `earthground export kicad`            | Export a validated KiCad PCB file.   | A Python file containing an Earthground design must produce a `.kicad_pcb` file.                      | [Earthground Export](../earthground-export/SKILL.md)                                    |
 | `earthground kicad`                   | Select KiCad integration commands.   | The request involves KiCad data, configuration, export, or tooling.                                   | [Earthground KiCad catalog](../earthground-kicad-catalog/SKILL.md) for catalog requests |
@@ -44,6 +47,18 @@ specialized skill.
   to put a list in `project.design_class`.
 - For `export kicad`, pass a Python design file and write the board under the
   discovered project root's `generated_outputs/` only after validation succeeds.
+- For `query`, pass flattened component names to `--pads`; use `--blocks` for
+  top-level courtyard unions and port escape pads, `--airwires` for per-net MST
+  lengths, and `--json` for machine-readable output. Do not derive pad centers
+  separately from exported rotations.
+- For `place iterate`, require explicit placement throughout the hierarchy and
+  `kicad-cli` on `PATH`. A baseline waiver must contain the reported
+  fingerprint and a non-empty justification; optionally scope it to a
+  footprint reference. Treat unwaived DRC or courtyard-margin violations as a
+  failed iteration.
+- For `lint footprints`, pass `.kicad_mod` files or directories. Waive only a
+  stable reported fingerprint with a written vendor-land-pattern or other
+  engineering justification.
 - For `kicad update-footprints`, require a Python design file and an existing
   `.kicad_pcb`. Refuse to write unless component counts and reference
   designators match exactly.

@@ -4,7 +4,7 @@ import logging
 import math
 from collections import namedtuple
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, Iterable, NamedTuple, Optional, Tuple
 
 import yaml
 
@@ -19,6 +19,7 @@ from earthground.models.layout_models import (
 
 if TYPE_CHECKING:
     import earthground.schematic as sch_lib
+    from earthground.geometry import PadReference
 
 
 log = logging.getLogger(__name__)
@@ -138,6 +139,24 @@ class TrackArc:
 
 
 Track = TrackSegment | TrackArc
+
+
+@dataclasses.dataclass(frozen=True)
+class AnchoredTrack:
+    """Copper whose endpoints are resolved from live footprint pads."""
+
+    start: "PadReference"
+    end: "PadReference"
+    width: float
+    layer: str
+    waypoints: tuple[LayoutPoint, ...] = ()
+    locked: bool = False
+
+    def __post_init__(self) -> None:
+        if self.width <= 0:
+            raise ValueError("AnchoredTrack width must be greater than 0")
+        object.__setattr__(self, "layer", normalize_copper_layer(self.layer))
+        object.__setattr__(self, "waypoints", tuple(self.waypoints))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -284,6 +303,7 @@ class Layout:
         self.outline: BoundingBox = BoundingBox(x1=0, y1=0, x2=0, y2=0)
         self.layer_count: int = 2
         self.tracks: list[Track] = []
+        self.anchored_tracks: list[AnchoredTrack] = []
         self.vias: list[ViaConfig] = []
         self.pours: list[PourLayer] = []
         self.zones: list[Zone] = []
@@ -375,6 +395,143 @@ class Layout:
             component=component_position,
             layer=self.placement[id].layer,
         )
+
+    def _component_id(self, component) -> str:
+        module_symbol = getattr(getattr(component, "port", None), "symbol", None)
+        for cid, candidate in self.design.components.items():
+            if candidate is component or candidate is module_symbol:
+                return cid
+        raise ValueError(f"{component} is not a component in {self.design.name}")
+
+    def place_beside(
+        self,
+        component,
+        anchor,
+        *,
+        side: str,
+        gap: float = 0.0,
+    ) -> Placement:
+        """Place ``component`` beside ``anchor`` using courtyard extents."""
+        from earthground.geometry import block_courtyard_bbox
+
+        if gap < 0:
+            raise ValueError("place_beside gap must be non-negative")
+        moving_id = self._component_id(component)
+        anchor_id = self._component_id(anchor)
+        moving_layout = self.get_placement(moving_id, warn_on_fallback=False)
+        anchor_layout = self.get_placement(anchor_id, warn_on_fallback=False)
+        moving_bbox = block_courtyard_bbox(self, moving_id)
+        anchor_bbox = block_courtyard_bbox(self, anchor_id)
+
+        side = side.strip().lower()
+        dx = dy = 0.0
+        if side in {"below", "bottom"}:
+            dy = anchor_bbox.y2 + gap - moving_bbox.y1
+        elif side in {"above", "top"}:
+            dy = anchor_bbox.y1 - gap - moving_bbox.y2
+        elif side in {"left"}:
+            dx = anchor_bbox.x1 - gap - moving_bbox.x2
+        elif side in {"right"}:
+            dx = anchor_bbox.x2 + gap - moving_bbox.x1
+        else:
+            raise ValueError("side must be above, below, left, or right")
+
+        current = moving_layout.component
+        placement = Placement(
+            Position(current.x + dx, current.y + dy, current.angle),
+            id=self.placement.get(moving_id, Placement.identity()).id,
+            layer=moving_layout.layer,
+        )
+        self.placement[moving_id] = placement
+        return placement
+
+    def align_pads(
+        self,
+        moving: "PadReference",
+        anchor: "PadReference",
+        *,
+        axis: str,
+    ) -> Placement:
+        """Move the first component until its pad aligns with the second."""
+        from earthground.geometry import resolve_pad_in_layout
+
+        moving_pad = resolve_pad_in_layout(self, moving)
+        anchor_pad = resolve_pad_in_layout(self, anchor)
+        moving_id = self._component_id(moving.component)
+        current = self.get_placement(moving_id, warn_on_fallback=False)
+        axis = axis.strip().lower()
+        x, y = current.component.x, current.component.y
+        if axis == "x":
+            x += anchor_pad.center.x - moving_pad.center.x
+        elif axis == "y":
+            y += anchor_pad.center.y - moving_pad.center.y
+        else:
+            raise ValueError("axis must be 'x' or 'y'")
+        placement = Placement(
+            Position(x, y, current.component.angle),
+            id=self.placement.get(moving_id, Placement.identity()).id,
+            layer=current.layer,
+        )
+        self.placement[moving_id] = placement
+        return placement
+
+    def track_between(
+        self,
+        start: "PadReference",
+        end: "PadReference",
+        *,
+        width: float,
+        layer: str,
+        waypoints: Iterable[LayoutPoint] = (),
+        locked: bool = False,
+    ) -> AnchoredTrack:
+        """Add pad-terminated copper, resolved and net-checked at flatten time."""
+        from earthground.geometry import PadReference
+
+        if not isinstance(start, PadReference) or not isinstance(end, PadReference):
+            raise TypeError(
+                "track_between endpoints must be component.pad(...) anchors"
+            )
+        item = AnchoredTrack(
+            start=start,
+            end=end,
+            width=width,
+            layer=layer,
+            waypoints=tuple(waypoints),
+            locked=locked,
+        )
+        self.anchored_tracks.append(item)
+        return item
+
+    def _resolve_anchored_tracks(self) -> list[TrackSegment]:
+        from earthground.geometry import resolve_pad_in_layout
+
+        resolved: list[TrackSegment] = []
+        for item in self.anchored_tracks:
+            start = resolve_pad_in_layout(self, item.start)
+            end = resolve_pad_in_layout(self, item.end)
+            if start.net != end.net:
+                raise ValueError(
+                    f"track_between net mismatch: {item.start} is on {start.net!r}, "
+                    f"but {item.end} is on {end.net!r}"
+                )
+            if start.net is None:
+                raise ValueError(
+                    f"track_between endpoints {item.start} and {item.end} are unconnected"
+                )
+            points = [start.center, *item.waypoints, end.center]
+            for segment_start, segment_end in zip(points, points[1:]):
+                resolved.append(
+                    TrackSegment(
+                        start=segment_start,
+                        end=segment_end,
+                        width=item.width,
+                        layer=item.layer,
+                        net_name=start.net,
+                        locked=item.locked,
+                    )
+                )
+        return resolved
 
     def load_layout_from_yaml(self, path: str | Path) -> Dict[str, Placement]:
         with open(path, encoding="utf-8") as f:
@@ -541,7 +698,7 @@ class Layout:
         return flattened
 
     def flatten_tracks(self) -> list[Track]:
-        flattened = list(self.tracks)
+        flattened = [*self.tracks, *self._resolve_anchored_tracks()]
         for cid, component in self.design.components.items():
             if not isinstance(component, cmp.ModuleComponent):
                 continue
