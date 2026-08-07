@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from collections.abc import Mapping
 
 import yaml
@@ -421,13 +422,74 @@ class PlaceWithKicad:
 
     @classmethod
     def copper_to_yaml_sections(cls, snapshot) -> dict[str, list[dict]]:
-        tracks = [cls.track_to_yaml_entry(track) for track in snapshot.tracks]
-        vias = [cls.via_to_yaml_entry(via) for via in snapshot.vias]
-        zones = [cls.zone_to_yaml_entry(zone) for zone in snapshot.zones]
+        return cls.copper_items_to_yaml_sections(
+            snapshot.tracks,
+            snapshot.vias,
+            snapshot.zones,
+        )
+
+    @classmethod
+    def copper_items_to_yaml_sections(
+        cls,
+        tracks,
+        vias,
+        zones,
+    ) -> dict[str, list[dict]]:
+        tracks = [cls.track_to_yaml_entry(track) for track in tracks]
+        vias = [cls.via_to_yaml_entry(via) for via in vias]
+        zones = [cls.zone_to_yaml_entry(zone) for zone in zones]
         tracks.sort(key=lambda item: yaml.safe_dump(item, sort_keys=True))
         vias.sort(key=lambda item: yaml.safe_dump(item, sort_keys=True))
         zones.sort(key=lambda item: yaml.safe_dump(item, sort_keys=True))
         return {"tracks": tracks, "vias": vias, "zones": zones}
+
+    @staticmethod
+    def copper_item_key(value):
+        if isinstance(value, Mapping):
+            return tuple(
+                (key, PlaceWithKicad.copper_item_key(item))
+                for key, item in sorted(value.items())
+            )
+        if isinstance(value, list):
+            return tuple(PlaceWithKicad.copper_item_key(item) for item in value)
+        if isinstance(value, float):
+            return round(value, 4)
+        return value
+
+    @staticmethod
+    def subtract_copper_sections(
+        sections: dict[str, list[dict]],
+        subtrahend: dict[str, list[dict]],
+    ) -> dict[str, list[dict]]:
+        result = {}
+        for section in ("tracks", "vias", "zones"):
+            remaining = Counter(
+                PlaceWithKicad.copper_item_key(item) for item in subtrahend[section]
+            )
+            result[section] = []
+            for item in sections[section]:
+                key = PlaceWithKicad.copper_item_key(item)
+                if remaining[key]:
+                    remaining[key] -= 1
+                else:
+                    result[section].append(item)
+        return result
+
+    def module_copper_sections(self) -> dict[str, list[dict]]:
+        if self.design is None:
+            raise ValueError("design must be loaded before resolving module copper")
+        design_layout = self.design.layout
+        flattened = self.copper_items_to_yaml_sections(
+            design_layout.flatten_tracks(),
+            design_layout.flatten_vias(),
+            design_layout.flatten_zones(),
+        )
+        top_level = self.copper_items_to_yaml_sections(
+            design_layout.tracks,
+            design_layout.vias,
+            design_layout.zones,
+        )
+        return self.subtract_copper_sections(flattened, top_level)
 
     @staticmethod
     def write_yaml(yaml_path: pathlib.Path, data: dict):
@@ -546,6 +608,7 @@ class PlaceWithKicad:
             yaml_data["placements"],
             module_child_refdes=self.module_child_refdes,
         )
+        module_copper = self.module_copper_sections()
         dirty = False
         print(f"\nPolling KiCad for placement changes (every {self.poll_interval}s)...")
         print(f"YAML output: {self.yaml_path}")
@@ -565,7 +628,9 @@ class PlaceWithKicad:
                     continue
 
                 current_positions = current.positions
-                current_copper = self.copper_to_yaml_sections(current)
+                current_copper = self.subtract_copper_sections(
+                    self.copper_to_yaml_sections(current), module_copper
+                )
                 if last_snapshot is None:
                     print(
                         f"  Initial snapshot: {len(current_positions)} footprints, "
@@ -578,7 +643,9 @@ class PlaceWithKicad:
                 positions_changed = self.positions_changed(
                     last_positions, current_positions
                 )
-                last_copper = self.copper_to_yaml_sections(last_snapshot)
+                last_copper = self.subtract_copper_sections(
+                    self.copper_to_yaml_sections(last_snapshot), module_copper
+                )
                 copper_changed = {
                     section
                     for section in ("tracks", "vias", "zones")

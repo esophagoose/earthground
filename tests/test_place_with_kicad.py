@@ -298,6 +298,60 @@ def test_copper_snapshot_serialization_is_deterministic():
     assert sections["zones"][0]["outline"][0] == {"x": 0, "y": 0}
 
 
+def test_poll_loop_does_not_write_module_copper_to_top_level_yaml(tmp_path):
+    module = Design("ROUTED MODULE", "MOD")
+    module_track = layout_lib.TrackSegment(
+        start=layout_lib.LayoutPoint(1, 2),
+        end=layout_lib.LayoutPoint(3, 4),
+        width=0.25,
+        layer="F.Cu",
+        net_name="GND",
+    )
+    module.layout.tracks.append(module_track)
+    design = Design("TOP")
+    design.add_module(module)
+
+    top_level_track = layout_lib.TrackSegment(
+        start=layout_lib.LayoutPoint(10, 20),
+        end=layout_lib.LayoutPoint(30, 40),
+        width=0.5,
+        layer="F.Cu",
+        net_name="VCC",
+    )
+    snapshots = iter(
+        [
+            SimpleNamespace(positions={}, tracks=(module_track,), vias=(), zones=()),
+            SimpleNamespace(
+                positions={},
+                tracks=(module_track, top_level_track),
+                vias=(),
+                zones=(),
+            ),
+        ]
+    )
+
+    class FakeIpc:
+        def get_board_snapshot(self):
+            try:
+                return next(snapshots)
+            except StopIteration:
+                raise KeyboardInterrupt
+
+    yaml_path = tmp_path / "layout.yaml"
+    yaml_path.write_text("schema_version: 1\nplacements: {}\n", encoding="utf-8")
+    tool = PlaceWithKicad(
+        script_path=tmp_path / "design.py",
+        yaml_path=yaml_path,
+        poll_interval=0,
+    )
+    tool.design = design
+
+    tool.poll_loop(FakeIpc())
+
+    saved_tracks = yaml.safe_load(yaml_path.read_text())["tracks"]
+    assert saved_tracks == [PlaceWithKicad.track_to_yaml_entry(top_level_track)]
+
+
 def test_poll_loop_persists_deletion_of_last_track(tmp_path):
     position = SimpleNamespace(x_mm=1.0, y_mm=2.0, angle_deg=0.0, layer="F.Cu")
     track = layout_lib.TrackSegment(

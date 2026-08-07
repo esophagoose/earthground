@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `earthground kicad place` now removes module-owned tracks, vias, and zones
+  from board snapshots before updating top-level layout YAML, preventing copper
+  duplication on repeated hierarchical placement runs.
 - `earthground kicad place` now loads design files through the shared project
   loader, matching other commands for design-class discovery and project-root
   imports.
