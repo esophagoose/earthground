@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-08-10
+
+### Fixed
+
+- Hierarchical scope updates now preserve parent-propagated net names when a
+  user net name begins with the module prefix, preventing connected module nets
+  from splitting during instantiation.
+- KiCad export now resolves pad and hierarchical copper names through module
+  ports, so valid parent/child net aliases produce one physical board net.
+
 ## [0.11.0] - 2026-08-06
 
 ### Added

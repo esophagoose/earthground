@@ -114,6 +114,9 @@ class KicadExporter:
         self.assigned_layout: Dict[str, layout_lib.ComponentLayout] = (
             schematic.layout.placement
         )
+        self._canonical_net_names: Dict[sch_lib.Design, Dict[str, str]] = {}
+        self._resolved_net_names: tuple[str, ...] = ()
+        self._refresh_resolved_net_names(schematic)
 
         if pcb_path:
             board = read_from_file(pcb_path).model
@@ -127,13 +130,45 @@ class KicadExporter:
             )
         self.board = self.builder.model
 
-    def _collect_all_nets(self, schematic: sch_lib.Design) -> Dict[str, cmp.Net]:
-        all_nets = dict(schematic.nets)
-        for module in schematic.modules:
-            all_nets.update(self._collect_all_nets(module))
-        return all_nets
+    def _refresh_resolved_net_names(self, schematic: sch_lib.Design) -> None:
+        resolved_connections = schematic._resolved_net_connections()
+        canonical_name_by_pin = {}
+        for canonical_name, connections in resolved_connections.items():
+            for pin in connections:
+                previous_name = canonical_name_by_pin.setdefault(pin, canonical_name)
+                if previous_name != canonical_name:
+                    raise RuntimeError(
+                        f"Pin {pin} resolves to multiple nets: "
+                        f"{previous_name!r}, {canonical_name!r}"
+                    )
+
+        canonical_net_names = {}
+        for design in schematic.iter_designs():
+            design_names = {}
+            for local_name, net in design.nets.items():
+                resolved_names = {
+                    canonical_name_by_pin[pin]
+                    for pin in net.connections
+                    if pin in canonical_name_by_pin
+                }
+                if len(resolved_names) > 1:
+                    raise RuntimeError(
+                        f"Net {local_name!r} in design {design.name!r} resolves "
+                        f"to multiple nets: {sorted(resolved_names)!r}"
+                    )
+                design_names[local_name] = (
+                    next(iter(resolved_names)) if resolved_names else local_name
+                )
+            canonical_net_names[design] = design_names
+
+        self._canonical_net_names = canonical_net_names
+        self._resolved_net_names = tuple(resolved_connections)
+
+    def _canonical_net_name(self, schematic: sch_lib.Design, local_name: str) -> str:
+        return self._canonical_net_names.get(schematic, {}).get(local_name, local_name)
 
     def convert_to_kicad(self, schematic: sch_lib.Design):
+        self._refresh_resolved_net_names(schematic)
         resolved_layout = schematic.layout.flatten_with_provenance()
         if self.strict_placement:
             fallback = [
@@ -151,8 +186,8 @@ class KicadExporter:
             for refdes, item in resolved_layout.items()
         }
 
-        for net in self._collect_all_nets(schematic).values():
-            self.builder.ensure_net(net.name)
+        for net_name in self._resolved_net_names:
+            self.builder.ensure_net(net_name)
 
         for cid, (component_layout, component) in flattened_layout.items():
             if component.virtual:
@@ -170,16 +205,24 @@ class KicadExporter:
             )
             self.builder.add_footprint(footprint)
 
-        for track in schematic.layout.flatten_tracks():
+        for track in schematic.layout.flatten_tracks(
+            net_name_resolver=self._canonical_net_name
+        ):
             self.add_track(track)
 
-        for pour in schematic.layout.flatten_pours():
+        for pour in schematic.layout.flatten_pours(
+            net_name_resolver=self._canonical_net_name
+        ):
             self.add_pours(pour)
 
-        for zone in schematic.layout.flatten_zones():
+        for zone in schematic.layout.flatten_zones(
+            net_name_resolver=self._canonical_net_name
+        ):
             self.add_zone(zone)
 
-        for via in schematic.layout.flatten_vias():
+        for via in schematic.layout.flatten_vias(
+            net_name_resolver=self._canonical_net_name
+        ):
             log.info("Adding via: %s", via)
             self.add_via(via)
 
@@ -258,7 +301,9 @@ class KicadExporter:
                     continue
                 net = schematic.pin_to_net.get(pin)
                 if net:
-                    pad.net = self.builder.ensure_net(net.name)
+                    pad.net = self.builder.ensure_net(
+                        self._canonical_net_name(schematic, net.name)
+                    )
 
         else:
             footprint_builder = FootprintBuilder.create(
@@ -283,7 +328,13 @@ class KicadExporter:
                 shape, size = aperture_to_shape_size(pad.aperture)
                 pin = component.pins[index]
                 net = schematic.pin_to_net.get(pin)
-                net_ref = self.builder.ensure_net(net.name) if net else None
+                net_ref = (
+                    self.builder.ensure_net(
+                        self._canonical_net_name(schematic, net.name)
+                    )
+                    if net
+                    else None
+                )
                 hole = getattr(pad.aperture, "hole", None)
                 pad_layer_prefix = "*" if hole else "F"
                 pad_layers = [f"{pad_layer_prefix}.Cu", f"{pad_layer_prefix}.Mask"]

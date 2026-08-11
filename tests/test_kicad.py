@@ -441,6 +441,101 @@ def test_exporter_flattens_module_copper_with_placement_and_net_scope():
     ]
 
 
+def test_exporter_keeps_same_prefix_parent_and_child_pads_connected():
+    child = Design("Child", "PD", ports=["OUT"])
+    child_resistor = child.add_component(cmp.Resistor("1k"))
+    child.connect([child_resistor.pins[1], child.port["OUT"]], "OUT")
+    child.connect([child_resistor.pins[2]], "GND")
+
+    parent = Design("Parent", "PD")
+    child = parent.add_module(child)
+    parent.connect([child.port["OUT"]], "PD_GATE_DRV")
+    parent_resistor = parent.add_component(cmp.Resistor("100k"))
+    parent.connect([parent_resistor.pins[1], child.port["OUT"]])
+    parent.connect([parent_resistor.pins[2]], "GND")
+
+    board = Design("Board", "BRD")
+    board.add_module(parent)
+    exporter = kicad.KicadExporter(board)
+    exporter.convert_to_kicad(board)
+
+    footprints = {kicad.get_index(item): item for item in exporter.board.footprint}
+    assert footprints["PD1_PD1_R1"].pads[0].net.name == "PD1_GATE_DRV"
+    assert footprints["PD1_R1"].pads[0].net.name == "PD1_GATE_DRV"
+    assert "PD1_PD1_GATE_DRV" not in {item.name for item in exporter.board.net}
+
+
+def test_exporter_resolves_sibling_local_net_aliases_for_pads_and_copper():
+    design = Design("Alias board", "TOP")
+    design.layout.outline = layout_lib.BoundingBox(x1=0, y1=0, x2=30, y2=40)
+    left = design.add_module(Design("Alias module", "AL", ports=["OUT"]))
+    right = design.add_module(Design("Alias module", "AL", ports=["OUT"]))
+    design.connect([left.port["OUT"]], "LEFT_OUT")
+    design.connect([right.port["OUT"]], "RIGHT_OUT")
+
+    for module in (left, right):
+        resistor = module.add_component(cmp.Resistor("1k"))
+        module.connect([resistor.pins[1], module.port["OUT"]], "LOCAL_OUT")
+        module.connect([resistor.pins[2]], "GND")
+        module.layout.tracks.append(
+            layout_lib.TrackSegment(
+                start=layout_lib.LayoutPoint(0, 0),
+                end=layout_lib.LayoutPoint(1, 0),
+                width=0.25,
+                layer="F.Cu",
+                net_name="LOCAL_OUT",
+            )
+        )
+        module.layout.vias.append(
+            layout_lib.ViaConfig(
+                location=layout_lib.Position(0.5, 0, 0),
+                net_name="LOCAL_OUT",
+                hole_size=0.6,
+                drill_size=0.3,
+            )
+        )
+        module.layout.zones.append(
+            layout_lib.Zone(
+                net_name="LOCAL_OUT",
+                layers=("F.Cu",),
+                outline=(
+                    layout_lib.LayoutPoint(0, 0),
+                    layout_lib.LayoutPoint(1, 0),
+                    layout_lib.LayoutPoint(0, 1),
+                ),
+            )
+        )
+        module.layout.pours.append(layout_lib.PourLayer(net_name="LOCAL_OUT", layer=1))
+
+    bridge = design.add_component(cmp.Resistor("1k"))
+    design.connect([bridge.pins[1]], "LEFT_OUT")
+    design.connect([bridge.pins[2]], "RIGHT_OUT")
+
+    assert left.pin_to_net[left.port["OUT"]].name == "LOCAL_OUT"
+    assert right.pin_to_net[right.port["OUT"]].name == "LOCAL_OUT"
+
+    exporter = kicad.KicadExporter(design)
+    exporter.convert_to_kicad(design)
+
+    footprints = {kicad.get_index(item): item for item in exporter.board.footprint}
+    assert footprints["AL1_R1"].pads[0].net.name == "LEFT_OUT"
+    assert footprints["AL2_R1"].pads[0].net.name == "RIGHT_OUT"
+    assert footprints["R1"].pads[0].net.name == "LEFT_OUT"
+    assert footprints["R1"].pads[1].net.name == "RIGHT_OUT"
+
+    segments = [item for item in exporter.board.track if isinstance(item, pcb.Segment)]
+    vias = [item for item in exporter.board.track if isinstance(item, pcb.TrackVia)]
+    assert sorted(item.net for item in segments) == ["LEFT_OUT", "RIGHT_OUT"]
+    assert sorted(item.net for item in vias) == ["LEFT_OUT", "RIGHT_OUT"]
+    assert sorted(item.net for item in exporter.board.zone) == [
+        "LEFT_OUT",
+        "LEFT_OUT",
+        "RIGHT_OUT",
+        "RIGHT_OUT",
+    ]
+    assert "LOCAL_OUT" not in {item.name for item in exporter.board.net}
+
+
 def test_exporter_rejects_track_on_unavailable_copper_layer():
     design = Design("TEST")
     design.layout.tracks.append(

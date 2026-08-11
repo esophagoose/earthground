@@ -467,7 +467,24 @@ class Design:
             for item in self.layout.zones
         ]
 
-    def _enforce_scoped_net_names(self) -> None:
+    def _matching_child_port_net_names(self, module: "Design") -> set[str]:
+        """Return net names shared unchanged across a child module boundary."""
+        matching_names = set()
+        for port_name in module.port.names:
+            port = module.port[port_name]
+            parent_net = self.pin_to_net.get(port)
+            child_net = module.pin_to_net.get(port)
+            if (
+                parent_net is not None
+                and child_net is not None
+                and parent_net.name == child_net.name
+            ):
+                matching_names.add(child_net.name)
+        return matching_names
+
+    def _enforce_scoped_net_names(
+        self, inherited_net_names: frozenset[str] = frozenset()
+    ) -> None:
         """
         Ensure all non-global nets in this design are scoped with its net scope.
 
@@ -476,20 +493,30 @@ class Design:
         GND are not modified.
         """
         for module in self.modules:
-            module._enforce_scoped_net_names()
+            module._enforce_scoped_net_names(
+                frozenset(self._matching_child_port_net_names(module))
+            )
 
         # Work on a snapshot of keys since we may rename during iteration
         for net_name in list(self.nets.keys()):
+            if net_name in inherited_net_names:
+                continue
             scoped = self.scoped_net_name(net_name)
             if scoped != net_name:
                 self.change_net_name(net_name, scoped)
         for declarations in (self._declared_rails, self._external_drives):
             for net_name in list(declarations):
+                if net_name in inherited_net_names:
+                    continue
                 scoped = self.scoped_net_name(net_name)
                 if scoped != net_name:
                     declarations[scoped] = declarations.pop(net_name)
 
-    def _update_net_scope(self, new_scope: str) -> None:
+    def _update_net_scope(
+        self,
+        new_scope: str,
+        inherited_net_names: frozenset[str] = frozenset(),
+    ) -> None:
         """
         Update the private net scope for this design and nested child modules.
 
@@ -501,14 +528,17 @@ class Design:
         old_prefix = f"{old_scope}_"
         new_prefix = f"{new_scope}_"
         for net_name in list(self.nets.keys()):
-            if net_name.startswith(old_prefix):
+            if net_name not in inherited_net_names and net_name.startswith(old_prefix):
                 self.change_net_name(
                     net_name,
                     net_name.replace(old_prefix, new_prefix, 1),
                 )
 
         for module in self.modules:
-            module._update_net_scope(f"{new_scope}_{module.short_name}")
+            module._update_net_scope(
+                f"{new_scope}_{module.short_name}",
+                frozenset(self._matching_child_port_net_names(module)),
+            )
 
     def merge_nets(
         self, source_net_name: str, target_net_name: str, name: Optional[str] = None

@@ -4,7 +4,7 @@ import logging
 import math
 from collections import namedtuple
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, Iterable, NamedTuple, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, NamedTuple, Optional, Tuple
 
 import yaml
 
@@ -20,6 +20,9 @@ from earthground.models.layout_models import (
 if TYPE_CHECKING:
     import earthground.schematic as sch_lib
     from earthground.geometry import PadReference
+
+
+NetNameResolver = Callable[["sch_lib.Design", str], str]
 
 
 log = logging.getLogger(__name__)
@@ -697,14 +700,26 @@ class Layout:
                 )
         return flattened
 
-    def flatten_tracks(self) -> list[Track]:
+    def flatten_tracks(
+        self, *, net_name_resolver: Optional[NetNameResolver] = None
+    ) -> list[Track]:
         flattened = [*self.tracks, *self._resolve_anchored_tracks()]
+        if net_name_resolver is not None:
+            flattened = [
+                dataclasses.replace(
+                    item,
+                    net_name=net_name_resolver(self.design, item.net_name),
+                )
+                for item in flattened
+            ]
         for cid, component in self.design.components.items():
             if not isinstance(component, cmp.ModuleComponent):
                 continue
             module_layout = self.get_placement(cid)
             origin = module_layout.component
-            for item in component.parent.layout.flatten_tracks():
+            for item in component.parent.layout.flatten_tracks(
+                net_name_resolver=net_name_resolver
+            ):
                 common = {
                     "start": transform_point(item.start, origin),
                     "end": transform_point(item.end, origin),
@@ -725,25 +740,46 @@ class Layout:
                     raise TypeError(f"Unsupported track: {type(item)}")
         return flattened
 
-    def flatten_vias(self) -> list[ViaConfig]:
+    def flatten_vias(
+        self, *, net_name_resolver: Optional[NetNameResolver] = None
+    ) -> list[ViaConfig]:
         flattened = list(self.vias)
+        if net_name_resolver is not None:
+            flattened = [
+                item._replace(net_name=net_name_resolver(self.design, item.net_name))
+                for item in flattened
+            ]
         for cid, component in self.design.components.items():
             if not isinstance(component, cmp.ModuleComponent):
                 continue
             origin = self.get_placement(cid).component
-            for item in component.parent.layout.flatten_vias():
+            for item in component.parent.layout.flatten_vias(
+                net_name_resolver=net_name_resolver
+            ):
                 flattened.append(
                     item._replace(location=transform_position(item.location, origin))
                 )
         return flattened
 
-    def flatten_zones(self) -> list[Zone]:
+    def flatten_zones(
+        self, *, net_name_resolver: Optional[NetNameResolver] = None
+    ) -> list[Zone]:
         flattened = list(self.zones)
+        if net_name_resolver is not None:
+            flattened = [
+                dataclasses.replace(
+                    item,
+                    net_name=net_name_resolver(self.design, item.net_name),
+                )
+                for item in flattened
+            ]
         for cid, component in self.design.components.items():
             if not isinstance(component, cmp.ModuleComponent):
                 continue
             module_layout = self.get_placement(cid)
-            for item in component.parent.layout.flatten_zones():
+            for item in component.parent.layout.flatten_zones(
+                net_name_resolver=net_name_resolver
+            ):
                 flattened.append(
                     dataclasses.replace(
                         item,
@@ -761,13 +797,22 @@ class Layout:
                 )
         return flattened
 
-    def flatten_pours(self) -> list[PourLayer]:
+    def flatten_pours(
+        self, *, net_name_resolver: Optional[NetNameResolver] = None
+    ) -> list[PourLayer]:
         flattened = list(self.pours)
+        if net_name_resolver is not None:
+            flattened = [
+                item._replace(net_name=net_name_resolver(self.design, item.net_name))
+                for item in flattened
+            ]
         for cid, component in self.design.components.items():
             if not isinstance(component, cmp.ModuleComponent):
                 continue
             module_layout = self.get_placement(cid)
-            for item in component.parent.layout.flatten_pours():
+            for item in component.parent.layout.flatten_pours(
+                net_name_resolver=net_name_resolver
+            ):
                 layer = item.layer
                 if module_layout.layer == Layer.BOTTOM:
                     layer = self.layer_count + 1 - layer

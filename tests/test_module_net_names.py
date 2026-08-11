@@ -61,6 +61,30 @@ def _build_switched_supply() -> Design:
     return design
 
 
+def _build_same_prefix_child() -> Design:
+    design = Design("Child", "PD", ports=["VBUS_SNK_GATE", "GND"])
+    for port_name in design._ports:
+        design.connect([design.port[port_name]], port_name)
+    resistor = design.add_component(Resistor("1k"))
+    design.join_net(resistor.pins[1], "VBUS_SNK_GATE")
+    design.join_net(resistor.pins[2], "GND")
+    return design
+
+
+def _build_same_prefix_parent() -> Design:
+    design = Design("Parent", "PD", ports=["A", "GND"])
+    for port_name in design._ports:
+        design.connect([design.port[port_name]], port_name)
+    child = design.add_module(_build_same_prefix_child())
+    design.connect([child.port["GND"]], "GND")
+    design.connect([child.port["VBUS_SNK_GATE"]], "PD_GATE_DRV")
+    pullup = design.add_component(Resistor("100k"))
+    design.join_net(pullup.pins[1], "VBUS_SNK_GATE")
+    design.join_net(pullup.pins[2], "A")
+    design.add_series_res(pullup.pins[1], "100", child.port["VBUS_SNK_GATE"])
+    return design
+
+
 def test_add_module_scopes_existing_module_nets():
     parent = Design("Parent")
     module = Design("Module", "MOD")
@@ -170,6 +194,23 @@ def test_adding_nested_module_propagates_scoped_net_names_through_child_ports():
     assert "VS1_3V3_SW" in load_switch.nets
     assert supply.pin_to_net[limit.pins[1]].name == "VS1_3V3_SW"
     assert load_switch.pin_to_net[load_switch_component.pins[2]].name == "VS1_3V3_SW"
+
+
+def test_same_prefix_scope_update_preserves_parent_propagated_net_name():
+    board = Design("Board", "BRD")
+    parent = board.add_module(_build_same_prefix_parent())
+    child = parent.modules[0]
+    gate_port = child.port["VBUS_SNK_GATE"]
+
+    assert parent.pin_to_net[gate_port].name == "PD1_GATE_DRV"
+    assert child.pin_to_net[gate_port].name == "PD1_GATE_DRV"
+    assert "PD1_PD1_GATE_DRV" not in child.nets
+    assert parent.scoped_net_name("PD1_GATE_DRV") == "PD1_GATE_DRV"
+
+    board.validate(
+        skip_footprint_check=True,
+        check_no_single_connections=True,
+    )
 
 
 def test_repeated_nested_modules_scope_child_internal_nets():

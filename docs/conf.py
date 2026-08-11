@@ -7,7 +7,7 @@ project = "earthground"
 copyright = "2024"
 author = "esophagoose"
 
-release = "0.11.0"
+release = "0.11.1"
 version = "0.11"
 
 extensions = [
