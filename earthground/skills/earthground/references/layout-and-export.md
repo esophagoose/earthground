@@ -66,7 +66,7 @@ vias:
     drill: 0.4
 zones:
   - net: GND
-    layers: [B.Cu]
+    layers: [F.Cu, B.Cu]
     outline:
       - {x: 1.0, y: 1.0}
       - {x: 59.0, y: 1.0}
@@ -83,9 +83,9 @@ replace the corresponding layout collection only when present; an explicit
 empty list clears it. A structured `zones` section supersedes legacy `pours`.
 
 Tracks support straight `segment` and three-point `arc` geometry. The layout
-sidecar also supports through vias and ordinary single-layer copper zones.
-Rule areas, holes, curved zone boundaries, multilayer zones, and non-through
-vias are rejected during IPC capture rather than silently discarded. Zone fill
+sidecar also supports through vias and ordinary copper zones on one or more
+layers. Rule areas, holes, curved zone boundaries, and non-through vias are
+rejected during IPC capture rather than silently discarded. Zone fill
 polygons and KiCad UUIDs are generated data and are not stored.
 
 For a module, place its virtual module refdes in the parent and its physical parts inside the child design layout. See the hierarchy reference for transform composition.
@@ -97,7 +97,7 @@ For a module, place its virtual module refdes in the parent and its physical par
 - `pours`: `PourLayer(net_name, layer)` uses a one-based layer index into the generated copper-layer map and fills the board rectangle.
 - `tracks`: `TrackSegment` or `TrackArc`, in root-board coordinates.
 - `vias`: `ViaConfig(location, net_name, hole_size, drill_size)`; the net must exist in exported nets.
-- `zones`: polygonal `Zone` objects for ordinary single-layer copper areas.
+- `zones`: polygonal `Zone` objects for ordinary copper areas on one or more layers.
 - `fab`: `FabLine` or `FabText` items.
 
 `traces` remains as a compatibility alias for `tracks`.

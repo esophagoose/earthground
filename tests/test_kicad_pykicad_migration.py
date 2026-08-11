@@ -121,7 +121,7 @@ def test_layout_tracks_and_polygonal_zone_round_trip_through_board_file(
     design.layout.zones.append(
         layout_lib.Zone(
             net_name="GND",
-            layers=("B.Cu",),
+            layers=("F.Cu", "B.Cu"),
             outline=(
                 layout_lib.LayoutPoint(1, 1),
                 layout_lib.LayoutPoint(19, 1),
@@ -141,6 +141,8 @@ def test_layout_tracks_and_polygonal_zone_round_trip_through_board_file(
     assert isinstance(board.track[1], pcb.Arc)
     assert board.track[1].locked is True
     assert board.zone[0].name == "Ground plane"
+    assert board.zone[0].layer is None
+    assert board.zone[0].layers == ["F.Cu", "B.Cu"]
     assert board.zone[0].polygon == [
         Point(x=1, y=1),
         Point(x=19, y=1),

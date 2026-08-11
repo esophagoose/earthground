@@ -119,7 +119,7 @@ class LayoutZoneModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     net: str
-    layers: list[str] = Field(min_length=1, max_length=1)
+    layers: list[str] = Field(min_length=1)
     outline: list[LayoutPointModel] = Field(min_length=3)
     name: str | None = None
     clearance: float = Field(default=0.5, ge=0)

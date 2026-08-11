@@ -81,6 +81,34 @@ def test_ipc_converts_single_layer_zone_source_outline():
     assert converted.priority == 2
 
 
+def test_ipc_preserves_all_layers_of_multilayer_zone():
+    points = [
+        Vector2.from_xy_mm(0, 0),
+        Vector2.from_xy_mm(10, 0),
+        Vector2.from_xy_mm(10, 10),
+    ]
+    zone = SimpleNamespace(
+        is_rule_area=lambda: False,
+        layers=[
+            BoardLayer.Value("BL_F_Cu"),
+            BoardLayer.Value("BL_In1_Cu"),
+            BoardLayer.Value("BL_B_Cu"),
+        ],
+        outline=SimpleNamespace(outline=points, holes=[]),
+        net=_net("GND"),
+        name="Multilayer ground plane",
+        clearance=500_000,
+        min_thickness=250_000,
+        priority=0,
+        filled=True,
+        locked=False,
+    )
+
+    converted = KicadIpc._zone(zone)
+
+    assert converted.layers == ("F.Cu", "In1.Cu", "B.Cu")
+
+
 def test_ipc_converts_through_via():
     via = SimpleNamespace(
         type=1,

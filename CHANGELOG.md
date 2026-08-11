@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-08-11
+
+### Added
+
+- `earthground kicad place` and layout YAML now preserve a single polygonal
+  copper zone assigned to multiple layers.
+
 ## [0.11.1] - 2026-08-10
 
 ### Fixed

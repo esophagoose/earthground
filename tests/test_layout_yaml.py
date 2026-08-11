@@ -134,7 +134,7 @@ vias:
     drill: 0.4
 zones:
   - net: GND
-    layers: [B.Cu]
+    layers: [F.Cu, B.Cu]
     outline:
       - {x: 0, y: 0}
       - {x: 10, y: 0}
@@ -169,6 +169,7 @@ zones:
     ]
     assert design.layout.zones[0].name == "Ground plane"
     assert design.layout.zones[0].priority == 2
+    assert design.layout.zones[0].layers == ("F.Cu", "B.Cu")
 
 
 def test_invalid_structured_layout_does_not_partially_mutate_layout(tmp_path):

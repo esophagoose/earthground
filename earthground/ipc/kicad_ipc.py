@@ -180,10 +180,6 @@ class KicadIpc:
     def _zone(cls, item) -> layout_lib.Zone:
         if item.is_rule_area():
             raise ValueError("Rule-area zones cannot be written to layout YAML")
-        if len(item.layers) != 1:
-            raise ValueError(
-                "Only single-layer copper zones can be written to layout YAML"
-            )
         outline = item.outline
         holes = getattr(outline, "holes", ())
         if holes:
@@ -196,7 +192,7 @@ class KicadIpc:
             raise ValueError("KiCad zone outline must contain at least three points")
         return layout_lib.Zone(
             net_name=cls._net_name(item, owner="KiCad zone"),
-            layers=(canonical_name(item.layers[0]),),
+            layers=tuple(canonical_name(layer) for layer in item.layers),
             outline=points,
             name=getattr(item, "name", None) or None,
             clearance=to_mm(item.clearance) if item.clearance is not None else 0.5,

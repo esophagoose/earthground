@@ -544,18 +544,19 @@ class KicadExporter:
         return item
 
     def add_zone(self, config: layout_lib.Zone):
-        if len(config.layers) != 1:
-            raise ValueError("Only single-layer copper zones are supported")
-        layer = self._validate_copper_layer(config.layers[0])
+        layers = tuple(self._validate_copper_layer(layer) for layer in config.layers)
         net_name = cmp.validate_net_name(config.net_name, owner="add_zone()")
         zone = self.builder.add_zone(
             [Point(x=point.x, y=point.y) for point in config.outline],
-            layer=layer,
+            layer=layers[0],
             net=net_name,
             clearance=config.clearance,
             min_thickness=config.min_thickness,
             fill=config.fill,
         )
+        if len(layers) > 1:
+            zone.layer = None
+            zone.layers = list(layers)
         zone.name = config.name
         zone.priority = config.priority
         zone.locked = config.locked

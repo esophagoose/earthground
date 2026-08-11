@@ -176,8 +176,8 @@ class Zone:
 
     def __post_init__(self) -> None:
         cmp.validate_net_name(self.net_name, owner="Zone()")
-        if len(self.layers) != 1:
-            raise ValueError("Only single-layer copper zones are supported")
+        if not self.layers:
+            raise ValueError("Zone must contain at least one copper layer")
         if len(self.outline) < 3:
             raise ValueError("Zone outline must contain at least three points")
         if self.clearance < 0 or self.min_thickness <= 0 or self.priority < 0:

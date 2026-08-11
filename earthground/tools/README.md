@@ -5,7 +5,7 @@
 Run an Earthground design script, open KiCad, and continuously write a YAML
 layout file while you move footprints or edit supported routed copper. The
 file records placements, straight and arc tracks, through vias, and ordinary
-single-layer copper zones.
+copper zones on one or more layers.
 
 Install Earthground, then run:
 
@@ -23,5 +23,5 @@ earthground kicad place your_design.py \
 
 The first board snapshot establishes a baseline and does not rewrite the YAML.
 Subsequent supported changes are written atomically. Rule areas, zones with
-holes or curved outlines, multilayer zones, and blind, buried, or microvias are
-rejected rather than silently reduced to a less capable representation.
+holes or curved outlines, and blind, buried, or microvias are rejected rather
+than silently reduced to a less capable representation.

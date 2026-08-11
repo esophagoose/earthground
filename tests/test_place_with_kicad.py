@@ -279,7 +279,7 @@ def test_copper_snapshot_serialization_is_deterministic():
         zones=(
             layout_lib.Zone(
                 net_name="GND",
-                layers=("B.Cu",),
+                layers=("F.Cu", "B.Cu"),
                 outline=(
                     layout_lib.LayoutPoint(10, 10),
                     layout_lib.LayoutPoint(0, 10),
@@ -295,6 +295,7 @@ def test_copper_snapshot_serialization_is_deterministic():
     assert sections["tracks"][0]["start"] == {"x": 3, "y": 2}
     assert sections["tracks"][0]["end"] == {"x": 5, "y": 4}
     assert sections["vias"][0]["diameter"] == 0.8
+    assert sections["zones"][0]["layers"] == ["F.Cu", "B.Cu"]
     assert sections["zones"][0]["outline"][0] == {"x": 0, "y": 0}
 
 
