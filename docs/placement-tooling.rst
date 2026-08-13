@@ -56,6 +56,25 @@ A DRC baseline is reviewable YAML. Every entry requires a justification::
 The first unwaived report prints each violation and its fingerprint. State and
 top/bottom renders are stored under ``.earthground/placement``.
 
+KiCad module-child overrides
+----------------------------
+
+A versioned layout YAML file can override one physical component in a specific
+module instance during KiCad PCB export::
+
+   schema_version: 1
+   placements:
+     REG1: {layer: TOP, x: 25, y: 40, rotation: 90}
+   overrides:
+     REG1_R1: {layer: TOP, x: 3.5, y: -1, rotation: 0}
+
+The override key is the complete flattened reference designator. Its pose is
+in the component's immediate parent-module frame, so it follows later movement,
+rotation, and board-side changes of that module. Invalid, top-level, and virtual
+component targets are rejected when the YAML loads. Overrides currently affect
+only KiCad footprint export, leave module copper unchanged, and must be edited
+manually; interactive capture is not yet supported.
+
 Footprint lint
 --------------
 

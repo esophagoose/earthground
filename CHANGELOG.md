@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-08-13
+
+### Added
+
+- Layout YAML can declare instance-specific physical module-child placement
+  overrides that compose with their parent hierarchy during KiCad PCB export.
+
 ## [0.11.2] - 2026-08-11
 
 ### Added

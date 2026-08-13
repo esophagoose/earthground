@@ -99,6 +99,102 @@ def test_strict_export_rejects_fallback_placement():
     kicad.KicadExporter(design, strict_placement=True).convert_to_kicad(design)
 
 
+def test_kicad_export_applies_module_child_override_without_changing_flatten():
+    module = Design("Child", "CH")
+    module.add_component(cmp.Resistor("1k"))
+    module.layout.placement["R1"] = layout_lib.Placement(layout_lib.Position(1, 2, 0))
+    design = Design("Parent")
+    design.add_module(module)
+    sibling_module = Design("Child", "CH")
+    sibling_module.add_component(cmp.Resistor("1k"))
+    sibling_module.layout.placement["R1"] = layout_lib.Placement(
+        layout_lib.Position(1, 2, 0)
+    )
+    design.add_module(sibling_module)
+    design.layout.placement["CH1"] = layout_lib.Placement(
+        layout_lib.Position(10, 20, 90)
+    )
+    design.layout.placement["CH2"] = layout_lib.Placement(
+        layout_lib.Position(30, 40, 0)
+    )
+    design.layout.placement_overrides["CH1_R1"] = layout_lib.Placement(
+        layout_lib.Position(3, 4, 180),
+        layer=layout_lib.Layer.BOTTOM,
+    )
+
+    ordinary = design.layout.flatten()["CH1_R1"][0]
+    exporter = kicad.KicadExporter(design)
+    exporter.convert_to_kicad(design)
+    footprint = next(
+        item for item in exporter.board.footprint if kicad.get_index(item) == "CH1_R1"
+    )
+    sibling_footprint = next(
+        item for item in exporter.board.footprint if kicad.get_index(item) == "CH2_R1"
+    )
+
+    assert ordinary.component == layout_lib.Position(8, 21, 90)
+    assert ordinary.layer is layout_lib.Layer.TOP
+    assert footprint.at.x == pytest.approx(6)
+    assert footprint.at.y == pytest.approx(23)
+    assert footprint.at.angle % 360 == pytest.approx(90)
+    assert footprint.layer == "B.Cu"
+    assert sibling_footprint.at.x == pytest.approx(31)
+    assert sibling_footprint.at.y == pytest.approx(42)
+    assert sibling_footprint.layer == "F.Cu"
+
+
+def test_kicad_export_composes_nested_override_with_immediate_parent_frame():
+    inner = Design("Inner", "IN")
+    inner.add_component(cmp.Resistor("1k"))
+    middle = Design("Middle", "MID")
+    middle.add_module(inner)
+    middle.layout.placement["IN1"] = layout_lib.Placement(
+        layout_lib.Position(2, 3, 90),
+        layer=layout_lib.Layer.BOTTOM,
+    )
+    design = Design("Parent")
+    design.add_module(middle)
+    design.layout.placement["MID1"] = layout_lib.Placement(
+        layout_lib.Position(10, 20, 90),
+        layer=layout_lib.Layer.BOTTOM,
+    )
+    design.layout.placement_overrides["MID1_IN1_R1"] = layout_lib.Placement(
+        layout_lib.Position(4, 5, 180),
+        layer=layout_lib.Layer.BOTTOM,
+    )
+
+    exporter = kicad.KicadExporter(design)
+    exporter.convert_to_kicad(design)
+    footprint = next(
+        item
+        for item in exporter.board.footprint
+        if kicad.get_index(item) == "MID1_IN1_R1"
+    )
+
+    assert footprint.at.x == pytest.approx(3)
+    assert footprint.at.y == pytest.approx(17)
+    assert footprint.at.angle % 360 == pytest.approx(0)
+    assert footprint.layer == "B.Cu"
+
+
+def test_strict_kicad_export_treats_loaded_child_override_as_explicit(tmp_path):
+    module = Design("Child", "CH")
+    module.add_component(cmp.Resistor("1k"))
+    design = Design("Parent")
+    design.add_module(module)
+    yaml_path = tmp_path / "layout.yaml"
+    yaml_path.write_text("""
+schema_version: 1
+placements:
+  CH1: {x: 0, y: 0, rotation: 0}
+overrides:
+  CH1_R1: {x: 3, y: 4, rotation: 0}
+""".lstrip())
+    design.layout.load_layout_from_yaml(yaml_path)
+
+    kicad.KicadExporter(design, strict_placement=True).convert_to_kicad(design)
+
+
 def test_parse_footprint_exports_provenance_and_distributor_metadata():
     design = Design("TEST")
     component = cmp.Resistor(100)

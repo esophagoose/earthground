@@ -147,6 +147,7 @@ class LayoutFileModel(BaseModel):
 
     schema_version: Literal[1] = 1
     placements: dict[str, LayoutPlacementModel] = Field(default_factory=dict)
+    overrides: dict[str, LayoutPlacementModel] = Field(default_factory=dict)
     tracks: list[LayoutTrackModel] | None = None
     vias: list[LayoutViaModel] | None = None
     zones: list[LayoutZoneModel] | None = None
@@ -156,7 +157,14 @@ class LayoutFileModel(BaseModel):
     def accept_legacy_placement_map(cls, value: Any) -> Any:
         if not isinstance(value, dict):
             return value
-        structured_keys = {"schema_version", "placements", "tracks", "vias", "zones"}
+        structured_keys = {
+            "schema_version",
+            "placements",
+            "overrides",
+            "tracks",
+            "vias",
+            "zones",
+        }
         if not value or not (structured_keys & set(value)):
             return {"schema_version": 1, "placements": value}
         return value

@@ -341,7 +341,14 @@ class PlaceWithKicad:
 
     @staticmethod
     def normalize_yaml_document(data: dict) -> dict:
-        structured_keys = {"schema_version", "placements", "tracks", "vias", "zones"}
+        structured_keys = {
+            "schema_version",
+            "placements",
+            "overrides",
+            "tracks",
+            "vias",
+            "zones",
+        }
         if not data or not (structured_keys & set(data)):
             return {
                 "schema_version": 1,

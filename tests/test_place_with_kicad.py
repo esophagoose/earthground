@@ -264,6 +264,16 @@ def test_normalize_yaml_document_migrates_legacy_placements():
     }
 
 
+def test_normalize_yaml_document_recognizes_override_section():
+    overrides = {"REG1_R1": {"x": 1, "y": 2, "rotation": 0}}
+
+    assert PlaceWithKicad.normalize_yaml_document({"overrides": overrides}) == {
+        "schema_version": 1,
+        "placements": {},
+        "overrides": overrides,
+    }
+
+
 def test_copper_snapshot_serialization_is_deterministic():
     snapshot = SimpleNamespace(
         tracks=(

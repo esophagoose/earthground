@@ -4,7 +4,16 @@ import logging
 import math
 from collections import namedtuple
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Dict, Iterable, NamedTuple, Optional, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Callable,
+    Dict,
+    Iterable,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Tuple,
+)
 
 import yaml
 
@@ -303,6 +312,7 @@ class Layout:
     def __init__(self, design: "sch_lib.Design") -> None:
         self.design: sch_lib.Design = design
         self.placement: Dict[str, Placement] = {}
+        self.placement_overrides: Dict[str, Placement] = {}
         self.outline: BoundingBox = BoundingBox(x1=0, y1=0, x2=0, y2=0)
         self.layer_count: int = 2
         self.tracks: list[Track] = []
@@ -354,19 +364,25 @@ class Layout:
             raise ValueError(
                 f"Component {id} is not found in the design: {list(self.design.components.keys())}"
             )
-        if not self.placement[id].id or self.design.components[id].virtual:
-            if self.design.components[id].virtual and self.placement[id].id:
+        return self._component_layout_for_placement(id, self.placement[id])
+
+    def _component_layout_for_placement(
+        self, id: str, placement: Placement
+    ) -> ComponentLayout:
+        """Resolve a supplied placement using this layout's reference-text rules."""
+        if not placement.id or self.design.components[id].virtual:
+            if self.design.components[id].virtual and placement.id:
                 log.warning("Placement ID is set but ignored on modules: %s", id)
             return ComponentLayout(
                 id=Position(x=0, y=0, angle=0),
                 id_orientation=Orientation.CENTER,
-                component=self.placement[id].position,
-                layer=self.placement[id].layer,
+                component=placement.position,
+                layer=placement.layer,
             )
 
         component = self.design.components[id]
-        component_position = self.placement[id].position
-        ref_id = self.placement[id].id
+        component_position = placement.position
+        ref_id = placement.id
         angle = component_position.angle % 360
         x, y = 0, 0
         if ref_id in [Orientation.TOP, Orientation.BOTTOM]:
@@ -396,8 +412,23 @@ class Layout:
             id=Position(x=x, y=y, angle=component_position.angle),
             id_orientation=ref_id,
             component=component_position,
-            layer=self.placement[id].layer,
+            layer=placement.layer,
         )
+
+    def _physical_module_child_refdes(self) -> set[str]:
+        """Return physical flattened refdes values owned by a module instance."""
+        result = set()
+
+        def visit(design, prefix="", inside_module=False):
+            for cid, component in design.components.items():
+                refdes = f"{prefix}_{cid}" if prefix else cid
+                if isinstance(component, cmp.ModuleComponent):
+                    visit(component.parent, refdes, True)
+                elif inside_module and not component.virtual:
+                    result.add(refdes)
+
+        visit(self.design)
+        return result
 
     def _component_id(self, component) -> str:
         module_symbol = getattr(getattr(component, "port", None), "symbol", None)
@@ -553,6 +584,25 @@ class Layout:
             )
             for refdes, placement in layout_file.placements.items()
         }
+        override_targets = self._physical_module_child_refdes()
+        invalid_overrides = sorted(set(layout_file.overrides) - override_targets)
+        if invalid_overrides:
+            raise ValueError(
+                "Layout placement overrides must name physical module children: "
+                + ", ".join(invalid_overrides)
+            )
+        placement_overrides = {
+            refdes: Placement(
+                position=Position(
+                    x=placement.x,
+                    y=placement.y,
+                    angle=placement.rotation,
+                ),
+                id=None,
+                layer=Layer[placement.layer],
+            )
+            for refdes, placement in layout_file.overrides.items()
+        }
 
         tracks: list[Track] | None = None
         if layout_file.tracks is not None:
@@ -611,6 +661,7 @@ class Layout:
 
         # Mutate only after the complete document has validated and converted.
         self.placement = placements
+        self.placement_overrides = placement_overrides
         if tracks is not None:
             self.tracks = tracks
         if vias is not None:
@@ -643,19 +694,37 @@ class Layout:
         return flattened
 
     def flatten_with_provenance(
-        self, *, warn_on_fallback: bool = True
+        self,
+        *,
+        warn_on_fallback: bool = True,
+        placement_overrides: Mapping[str, Placement] | None = None,
     ) -> Dict[str, FlattenedPlacement]:
         """Flatten hierarchy while retaining whether every placement was explicit."""
 
         flattened: Dict[str, FlattenedPlacement] = {}
+        placement_overrides = placement_overrides or {}
 
         def visit(design, prefix="", parent_layout=None, parent_explicit=True):
             for cid, component in design.components.items():
                 refdes = f"{prefix}_{cid}" if prefix else cid
-                local = design.layout.get_placement(
-                    cid, warn_on_fallback=warn_on_fallback
-                )
-                explicit = parent_explicit and cid in design.layout.placement
+                override = placement_overrides.get(refdes)
+                if override is not None and not isinstance(
+                    component, cmp.ModuleComponent
+                ):
+                    base_placement = design.layout.placement.get(cid)
+                    override_with_id = dataclasses.replace(
+                        override,
+                        id=None if base_placement is None else base_placement.id,
+                    )
+                    local = design.layout._component_layout_for_placement(
+                        cid, override_with_id
+                    )
+                    explicit = parent_explicit
+                else:
+                    local = design.layout.get_placement(
+                        cid, warn_on_fallback=warn_on_fallback
+                    )
+                    explicit = parent_explicit and cid in design.layout.placement
                 if parent_layout is not None:
                     local = ComponentLayout(
                         id=rotate_position(local.id, parent_layout.component.angle),

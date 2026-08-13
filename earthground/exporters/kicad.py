@@ -169,7 +169,9 @@ class KicadExporter:
 
     def convert_to_kicad(self, schematic: sch_lib.Design):
         self._refresh_resolved_net_names(schematic)
-        resolved_layout = schematic.layout.flatten_with_provenance()
+        resolved_layout = schematic.layout.flatten_with_provenance(
+            placement_overrides=schematic.layout.placement_overrides
+        )
         if self.strict_placement:
             fallback = [
                 refdes

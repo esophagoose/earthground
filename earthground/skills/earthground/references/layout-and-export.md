@@ -52,6 +52,13 @@ placements:
     x: 25.0
     y: 40.0
     rotation: 90.0
+overrides:
+  REG1_R1:
+    description: instance-specific module child placement
+    layer: TOP
+    x: 3.5
+    y: -1.0
+    rotation: 0.0
 tracks:
   - type: segment
     net: GND
@@ -81,6 +88,17 @@ to `TOP`, is case-normalized, and must be `TOP` or `BOTTOM`. Placement extras
 are ignored. YAML loading replaces the entire placement map. Copper sections
 replace the corresponding layout collection only when present; an explicit
 empty list clears it. A structured `zones` section supersedes legacy `pours`.
+
+`overrides` contains instance-specific placements for physical module children.
+Each key is the complete flattened refdes, such as `REG1_R1` or
+`POWER1_FILTER1_C1`. Its coordinates, rotation, and layer are expressed in the
+component's immediate parent-module frame, so the override follows that module
+through later parent translation, rotation, and board-side changes. Loading
+rejects unknown keys, top-level components, and virtual modules. The KiCad PCB
+exporter applies these overrides to footprints; other exporters, analysis, and
+geometry queries continue to use the module's ordinary rigid layout. Module
+copper is not moved. Overrides are manually authored in this release;
+`earthground kicad place` does not create or update them.
 
 Tracks support straight `segment` and three-point `arc` geometry. The layout
 sidecar also supports through vias and ordinary copper zones on one or more

@@ -105,6 +105,67 @@ REG1:
     )
 
 
+def test_load_layout_from_yaml_accepts_module_child_overrides(tmp_path):
+    module = Design("Child", "CH")
+    module.add_component(cmp.Resistor("1k"))
+    design = Design("Parent")
+    design.add_module(module)
+    yaml_path = tmp_path / "layout.yaml"
+    yaml_path.write_text("""
+schema_version: 1
+placements:
+  CH1: {x: 10, y: 20, rotation: 90}
+overrides:
+  CH1_R1:
+    description: Instance-specific resistor position
+    layer: BOTTOM
+    x: 3
+    y: 4
+    rotation: 180
+""".lstrip())
+
+    design.layout.load_layout_from_yaml(yaml_path)
+
+    assert design.layout.placement_overrides == {
+        "CH1_R1": layout_lib.Placement(
+            position=layout_lib.Position(3, 4, 180),
+            id=None,
+            layer=layout_lib.Layer.BOTTOM,
+        )
+    }
+
+
+@pytest.mark.parametrize("refdes", ["R1", "CH1", "CH1_MISSING"])
+def test_load_layout_from_yaml_rejects_invalid_override_targets_atomically(
+    tmp_path, refdes
+):
+    module = Design("Child", "CH")
+    module.add_component(cmp.Resistor("1k"))
+    design = Design("Parent")
+    design.add_component(cmp.Resistor("10k"))
+    design.add_module(module)
+    original_placement = layout_lib.Placement(layout_lib.Position(9, 9, 0))
+    original_override = layout_lib.Placement(layout_lib.Position(1, 2, 0))
+    design.layout.placement = {"R1": original_placement}
+    design.layout.placement_overrides = {"CH1_R1": original_override}
+    yaml_path = tmp_path / "layout.yaml"
+    yaml_path.write_text(f"""
+schema_version: 1
+placements:
+  CH1: {{x: 10, y: 20, rotation: 0}}
+overrides:
+  {refdes}: {{x: 3, y: 4, rotation: 90}}
+""".lstrip())
+
+    with pytest.raises(
+        ValueError, match="overrides must name physical module children"
+    ):
+        design.layout.load_layout_from_yaml(yaml_path)
+
+    assert design.layout.placement == {"R1": original_placement}
+    assert design.layout.placement_overrides == {"CH1_R1": original_override}
+
+
 def test_load_structured_layout_yaml_populates_copper_geometry(tmp_path):
     design = Design("TEST")
     design.add_component(cmp.Resistor(100))
