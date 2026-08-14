@@ -1,4 +1,5 @@
 import logging
+import math
 import pathlib
 import uuid
 from typing import Dict, Optional
@@ -456,11 +457,77 @@ class KicadExporter:
 
     def draw_board_outline(self):
         outline = self.schematic.layout.outline
-        self.builder.add_graphic_rect(
-            Point(x=outline.x1, y=outline.y1),
-            Point(x=outline.x2, y=outline.y2),
-            layer="Edge.Cuts",
+        radius = self.schematic.layout.outline_corner_radius
+        if isinstance(radius, bool) or not isinstance(radius, (int, float)):
+            raise ValueError("Board outline corner radius must be a finite number")
+        if not math.isfinite(radius):
+            raise ValueError("Board outline corner radius must be a finite number")
+        if radius < 0:
+            raise ValueError("Board outline corner radius must be non-negative")
+        if radius == 0:
+            self.builder.add_graphic_rect(
+                Point(x=outline.x1, y=outline.y1),
+                Point(x=outline.x2, y=outline.y2),
+                layer="Edge.Cuts",
+            )
+            return
+
+        width = outline.width()
+        height = outline.height()
+        if width <= 0 or height <= 0:
+            raise ValueError(
+                "A rounded board outline requires positive width and height"
+            )
+        maximum_radius = min(width, height) / 2
+        if radius >= maximum_radius:
+            raise ValueError(
+                f"Board outline corner radius {radius} must be less than "
+                f"{maximum_radius} (half the shorter outline side)"
+            )
+
+        x1, y1, x2, y2 = outline
+        diagonal = radius / math.sqrt(2)
+        edge_width = 0.05
+        segments = (
+            (
+                Point(x=x1 + radius, y=y1),
+                Point(x=x2 - radius, y=y1),
+                Point(x=x2 - radius + diagonal, y=y1 + radius - diagonal),
+                Point(x=x2, y=y1 + radius),
+            ),
+            (
+                Point(x=x2, y=y1 + radius),
+                Point(x=x2, y=y2 - radius),
+                Point(x=x2 - radius + diagonal, y=y2 - radius + diagonal),
+                Point(x=x2 - radius, y=y2),
+            ),
+            (
+                Point(x=x2 - radius, y=y2),
+                Point(x=x1 + radius, y=y2),
+                Point(x=x1 + radius - diagonal, y=y2 - radius + diagonal),
+                Point(x=x1, y=y2 - radius),
+            ),
+            (
+                Point(x=x1, y=y2 - radius),
+                Point(x=x1, y=y1 + radius),
+                Point(x=x1 + radius - diagonal, y=y1 + radius - diagonal),
+                Point(x=x1 + radius, y=y1),
+            ),
         )
+        for line_start, line_end, arc_mid, arc_end in segments:
+            self.builder.add_graphic_line(
+                line_start,
+                line_end,
+                layer="Edge.Cuts",
+                width=edge_width,
+            )
+            self.builder.add_graphic_arc(
+                line_end,
+                arc_mid,
+                arc_end,
+                layer="Edge.Cuts",
+                width=edge_width,
+            )
 
     def draw_fab_lines(self):
         for item in self.schematic.layout.flatten_fab():

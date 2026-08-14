@@ -314,6 +314,7 @@ class Layout:
         self.placement: Dict[str, Placement] = {}
         self.placement_overrides: Dict[str, Placement] = {}
         self.outline: BoundingBox = BoundingBox(x1=0, y1=0, x2=0, y2=0)
+        self.outline_corner_radius: float = 0.0
         self.layer_count: int = 2
         self.tracks: list[Track] = []
         self.anchored_tracks: list[AnchoredTrack] = []

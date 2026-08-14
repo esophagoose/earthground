@@ -11,6 +11,7 @@ design.layout.placement["U1"] = layout.Placement(
     layer=layout.Layer.TOP,
 )
 design.layout.outline = BoundingBox(x1=0, y1=0, x2=60, y2=40)
+design.layout.outline_corner_radius = 3.0
 ```
 
 Placement keys are design component-map refdes values, not necessarily `component.refdes`. Rotations are degrees. `Position.rotate` only accepts multiples of 90, although raw placement models accept floats.
@@ -110,7 +111,8 @@ For a module, place its virtual module refdes in the parent and its physical par
 
 ## Board configuration
 
-- `outline`: `BoundingBox(x1, y1, x2, y2)`; the KiCad exporter emits a rectangular Edge.Cuts item.
+- `outline`: `BoundingBox(x1, y1, x2, y2)`; the KiCad exporter emits a rectangular `Edge.Cuts` item by default.
+- `outline_corner_radius`: defaults to `0.0`; a positive value emits four tangent lines and four quarter-circle arcs. It must be finite, non-negative, and strictly less than half the outline's shorter side.
 - `layer_count`: defaults to 2; extra layers become internal copper layers.
 - `pours`: `PourLayer(net_name, layer)` uses a one-based layer index into the generated copper-layer map and fills the board rectangle.
 - `tracks`: `TrackSegment` or `TrackArc`, in root-board coordinates.

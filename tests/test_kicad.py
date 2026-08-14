@@ -1,3 +1,5 @@
+import math
+
 import pytest
 from pykicad import FootprintBuilder
 from pykicad.models.base import Point
@@ -330,6 +332,110 @@ def test_draw_fab_lines_adds_board_graphics_on_fab_layer():
     assert fab_line.layer == "F.Fab"
     assert fab_line.start == Point(x=1, y=2)
     assert fab_line.end == Point(x=3, y=4)
+
+
+def test_draw_board_outline_preserves_default_rectangle():
+    design = Design("TEST")
+    design.layout.outline = layout_lib.BoundingBox(x1=1, y1=2, x2=11, y2=22)
+
+    exporter = kicad.KicadExporter(design)
+    exporter.draw_board_outline()
+
+    assert design.layout.outline_corner_radius == 0.0
+    assert len(exporter.board.graphic_item) == 1
+    outline = exporter.board.graphic_item[0]
+    assert isinstance(outline, pcb.GraphicRect)
+    assert outline.start == Point(x=1, y=2)
+    assert outline.end == Point(x=11, y=22)
+    assert outline.layer == "Edge.Cuts"
+    assert outline.stroke.width == 0.05
+
+
+def test_draw_board_outline_adds_tangent_lines_and_arcs():
+    design = Design("TEST")
+    design.layout.outline = layout_lib.BoundingBox(x1=0, y1=0, x2=20, y2=10)
+    design.layout.outline_corner_radius = 2
+
+    exporter = kicad.KicadExporter(design)
+    exporter.draw_board_outline()
+
+    diagonal = 2 / math.sqrt(2)
+    expected = [
+        (pcb.GraphicLine, Point(x=2, y=0), None, Point(x=18, y=0)),
+        (
+            pcb.GraphicArc,
+            Point(x=18, y=0),
+            Point(x=18 + diagonal, y=2 - diagonal),
+            Point(x=20, y=2),
+        ),
+        (pcb.GraphicLine, Point(x=20, y=2), None, Point(x=20, y=8)),
+        (
+            pcb.GraphicArc,
+            Point(x=20, y=8),
+            Point(x=18 + diagonal, y=8 + diagonal),
+            Point(x=18, y=10),
+        ),
+        (pcb.GraphicLine, Point(x=18, y=10), None, Point(x=2, y=10)),
+        (
+            pcb.GraphicArc,
+            Point(x=2, y=10),
+            Point(x=2 - diagonal, y=8 + diagonal),
+            Point(x=0, y=8),
+        ),
+        (pcb.GraphicLine, Point(x=0, y=8), None, Point(x=0, y=2)),
+        (
+            pcb.GraphicArc,
+            Point(x=0, y=2),
+            Point(x=2 - diagonal, y=2 - diagonal),
+            Point(x=2, y=0),
+        ),
+    ]
+    assert len(exporter.board.graphic_item) == len(expected)
+    for item, (expected_type, start, mid, end) in zip(
+        exporter.board.graphic_item, expected
+    ):
+        assert isinstance(item, expected_type)
+        assert item.start == start
+        assert item.end == end
+        if mid is not None:
+            assert item.mid == mid
+        assert item.layer == "Edge.Cuts"
+        assert item.stroke.width == 0.05
+
+
+@pytest.mark.parametrize("radius", [True, "2", float("nan"), float("inf")])
+def test_draw_board_outline_rejects_non_finite_numeric_radius(radius):
+    design = Design("TEST")
+    design.layout.outline_corner_radius = radius
+
+    with pytest.raises(ValueError, match="finite number"):
+        kicad.KicadExporter(design).draw_board_outline()
+
+
+def test_draw_board_outline_rejects_negative_radius():
+    design = Design("TEST")
+    design.layout.outline_corner_radius = -0.1
+
+    with pytest.raises(ValueError, match="non-negative"):
+        kicad.KicadExporter(design).draw_board_outline()
+
+
+@pytest.mark.parametrize("radius", [5, 5.1])
+def test_draw_board_outline_rejects_radius_at_or_above_half_shorter_side(radius):
+    design = Design("TEST")
+    design.layout.outline = layout_lib.BoundingBox(x1=0, y1=0, x2=20, y2=10)
+    design.layout.outline_corner_radius = radius
+
+    with pytest.raises(ValueError, match="must be less than 5.0"):
+        kicad.KicadExporter(design).draw_board_outline()
+
+
+def test_draw_board_outline_rejects_positive_radius_for_degenerate_outline():
+    design = Design("TEST")
+    design.layout.outline_corner_radius = 1
+
+    with pytest.raises(ValueError, match="positive width and height"):
+        kicad.KicadExporter(design).draw_board_outline()
 
 
 def test_draw_fab_text_adds_board_text_on_fab_layer():

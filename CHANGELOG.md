@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-08-13
+
+### Added
+
+- Board outlines can declare a corner radius and export as tangent `Edge.Cuts`
+  lines and arcs, with invalid or degenerate radii rejected before writing.
+
 ## [0.12.0] - 2026-08-13
 
 ### Added

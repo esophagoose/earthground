@@ -45,6 +45,26 @@ def _assert_kicad_accepts(path: Path, tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+    report = (tmp_path / "drc.rpt").read_text(encoding="utf-8").lower()
+    assert "[invalid_outline]" not in report
+    assert "board outline is not closed" not in report
+
+
+def _edge_geometry(board: Pcb) -> list[tuple[object, ...]]:
+    geometry = []
+    for item in board.graphic_item:
+        if item.layer != "Edge.Cuts":
+            continue
+        geometry.append(
+            (
+                type(item),
+                item.start,
+                getattr(item, "mid", None),
+                item.end,
+                item.stroke.width,
+            )
+        )
+    return geometry
 
 
 def _find_pcbnew_python() -> Path | None:
@@ -92,6 +112,33 @@ def test_generated_board_round_trips_and_opens_in_kicad_10(tmp_path: Path):
     assert board.track[0].net == "GND"
     assert extract_layouts(output)["R1"].position == layout_lib.Position(5, 5, 0)
     _assert_kicad_accepts(output, tmp_path)
+
+
+def test_rounded_board_outline_round_trips_and_reexports_idempotently(
+    tmp_path: Path,
+):
+    design = _resistor_design("ROUNDED")
+    design.layout.outline_corner_radius = 2
+
+    KicadExporter(design).save(tmp_path)
+    output = tmp_path / "ROUNDED.kicad_pcb"
+    first = read_from_file(output).model
+
+    assert isinstance(first, Pcb)
+    first_geometry = _edge_geometry(first)
+    assert len(first_geometry) == 8
+    assert sum(item[0] is pcb.GraphicLine for item in first_geometry) == 4
+    assert sum(item[0] is pcb.GraphicArc for item in first_geometry) == 4
+    _assert_kicad_accepts(output, tmp_path)
+
+    # A KiCad save may rewrite generated identifiers and formatting. The next
+    # export must still rebuild the same design-owned outline without duplicates.
+    write_to_file(first, output)
+    KicadExporter(design).save(tmp_path, overwrite=True)
+    second = read_from_file(output).model
+
+    assert isinstance(second, Pcb)
+    assert _edge_geometry(second) == first_geometry
 
 
 def test_layout_tracks_and_polygonal_zone_round_trip_through_board_file(
