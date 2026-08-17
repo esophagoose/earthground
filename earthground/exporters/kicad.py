@@ -358,6 +358,27 @@ class KicadExporter:
                     net=net_ref,
                 )
 
+            for hole in getattr(component.footprint, "holes", ()):
+                if not math.isfinite(hole.diameter) or hole.diameter <= 0:
+                    raise ValueError(
+                        f"NPTH diameter must be a positive finite number: "
+                        f"{hole.diameter!r}"
+                    )
+                footprint_builder.add_pad(
+                    "",
+                    pad_type="np_thru_hole",
+                    shape="circle",
+                    at=pcb.Position(
+                        x=hole.location[0],
+                        y=hole.location[1],
+                        angle=component_position.angle,
+                    ),
+                    size=pcb.Size(width=hole.diameter, height=hole.diameter),
+                    drill=pcb.PadDrill(diameter=hole.diameter),
+                    layers=["*.Cu", "*.Mask"],
+                    net=None,
+                )
+
             for polysilk in component.footprint.silk:
                 for index in range(len(polysilk) - 1):
                     previous, current = polysilk[index : index + 2]

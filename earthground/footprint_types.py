@@ -28,6 +28,17 @@ class Pad(NamedTuple):
     aperture: ap_lib.Aperture
 
 
+class NonPlatedHole(NamedTuple):
+    """A circular, non-plated mechanical hole in a native footprint."""
+
+    location: list
+    diameter: float
+
+
+# Keep the common fabrication abbreviation available at the construction site.
+NPTH = NonPlatedHole
+
+
 class Point(NamedTuple):
     x: float
     y: float
@@ -60,6 +71,7 @@ class BaseFootprint:
         self.name = ""
         self.description = ""
         self.pads: Dict[str, Pad] = {}
+        self.holes: List[NonPlatedHole] = []
         self.paste = 0  # None = no paste, 1 == 1mm reduction from pad
         self.silk = []
         self.vias: List[Point] = []
@@ -90,6 +102,12 @@ class BaseFootprint:
             min_y = min(min_y, pad.location[1] - hh)
             max_x = max(max_x, pad.location[0] + hw)
             max_y = max(max_y, pad.location[1] + hh)
+        for hole in getattr(self, "holes", ()):
+            radius = hole.diameter / 2
+            min_x = min(min_x, hole.location[0] - radius)
+            min_y = min(min_y, hole.location[1] - radius)
+            max_x = max(max_x, hole.location[0] + radius)
+            max_y = max(max_y, hole.location[1] + radius)
         return BoundingBox(min_x, min_y, max_x, max_y)
 
     def get_courtyard_bbox(self) -> BoundingBox | None:
@@ -99,7 +117,7 @@ class BaseFootprint:
         bounds for native footprints, so this is the same geometry placement
         tooling should use before export.
         """
-        if not self.pads:
+        if not self.pads and not getattr(self, "holes", ()):
             return None
         bbox = self.get_bbox()
         return BoundingBox(

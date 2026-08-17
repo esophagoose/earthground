@@ -74,3 +74,11 @@ def test_get_bbox_accounts_for_rotation_and_negative_coordinates():
     assert bbox.y1 == pytest.approx(-12)
     assert bbox.x2 == pytest.approx(-9)
     assert bbox.y2 == pytest.approx(-8)
+
+
+def test_get_bbox_and_courtyard_include_non_plated_holes():
+    footprint = ft.BaseFootprint()
+    footprint.holes = [ft.NPTH(location=[4, -2], diameter=3)]
+
+    assert footprint.get_bbox() == ft.BoundingBox(2.5, -3.5, 5.5, -0.5)
+    assert footprint.get_courtyard_bbox() == ft.BoundingBox(2.3, -3.7, 5.7, -0.3)

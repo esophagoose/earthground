@@ -7,6 +7,7 @@ import pykicad.models.pcb as pcb
 
 import earthground.components as cmp
 import earthground.exporters.kicad as kicad
+import earthground.footprint_types as ft
 import earthground.footprints.passives as pfp
 import earthground.layout as layout_lib
 from earthground.importers.kicad import KicadFootprint
@@ -65,6 +66,43 @@ def test_parse_native_footprint_adds_courtyard_from_bounding_box():
         (bbox.x1 - 0.2, bbox.y2 + 0.2, bbox.x1 - 0.2, bbox.y1 - 0.2),
     }
     assert all(line.stroke.width == 0.05 for line in courtyard)
+
+
+def test_parse_native_footprint_exports_non_plated_holes_without_nets():
+    design = Design("TEST")
+    component = cmp.Component("H")
+    component.name = "ToolingHole"
+    component.footprint = ft.BaseFootprint()
+    component.footprint.name = "ToolingHole_1.5mm"
+    component.footprint.description = "1.5 mm non-plated tooling hole"
+    component.footprint.holes.append(ft.NPTH(location=[3, -2], diameter=1.5))
+    design.add_component(component)
+
+    footprint = kicad.KicadExporter(design).parse_footprint(design, component)
+
+    assert len(footprint.pads) == 1
+    hole = footprint.pads[0]
+    assert hole.number == ""
+    assert hole.pad_type == "np_thru_hole"
+    assert hole.shape == "circle"
+    assert hole.at == pcb.Position(x=3, y=-2, angle=0)
+    assert hole.size == pcb.Size(width=1.5, height=1.5)
+    assert hole.drill == pcb.PadDrill(diameter=1.5)
+    assert hole.layers == ["*.Cu", "*.Mask"]
+    assert hole.net is None
+
+
+def test_parse_native_footprint_rejects_invalid_non_plated_hole_diameter():
+    design = Design("TEST")
+    component = cmp.Component("H")
+    component.name = "ToolingHole"
+    component.footprint = ft.BaseFootprint()
+    component.footprint.name = "InvalidHole"
+    component.footprint.holes.append(ft.NPTH(location=[0, 0], diameter=0))
+    design.add_component(component)
+
+    with pytest.raises(ValueError, match="NPTH diameter must be a positive"):
+        kicad.KicadExporter(design).parse_footprint(design, component)
 
 
 def test_parse_imported_kicad_footprint_does_not_add_courtyard():

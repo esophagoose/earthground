@@ -99,7 +99,7 @@ Earthground supports:
 
 **IMPORTANT**: KiCad footprints are strongly preferred over custom footprints because they are validated already
 
-Native pad aperture support in the KiCad exporter is currently rectangle and circle. Through-hole pads are inferred from an aperture `hole`. Imported footprints retain their geometry while pad nets, board side, reference text, and placement are remapped.
+Native pad aperture support in the KiCad exporter is currently rectangle and circle. Through-hole pads are inferred from an aperture `hole`. Add circular non-plated mechanical holes to `BaseFootprint.holes` with `NonPlatedHole(location, diameter)` (also available as `NPTH`); they export as unnumbered, netless KiCad `np_thru_hole` pads. Imported footprints retain their geometry while pad nets, board side, reference text, and placement are remapped.
 
 KiCad 5/easyeda2kicad files rooted at `(module ...)` are not accepted as modern
 footprints. Open and resave them in a current KiCad Footprint Editor. Changing
