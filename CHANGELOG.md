@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-08-18
+
+### Fixed
+
+- Bottom-side module instances now reflect child placements and module-owned
+  copper and graphics around the module origin, keeping support parts aligned
+  with the same physical footprint pins.
+
 ## [0.13.0] - 2026-08-17
 
 ### Added

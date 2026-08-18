@@ -284,12 +284,26 @@ def rotate_position(position: Position, angle: float) -> Position:
     return Position(x=new_x, y=new_y, angle=position.angle + angle)
 
 
-def transform_position(position: Position, origin: Position) -> Position:
+def transform_position(
+    position: Position, origin: Position, *, reflect_x: bool = False
+) -> Position:
+    """Transform a local position into a parent frame.
+
+    Bottom-side module frames are reflected across their local y-axis before
+    rotation and translation. Reflection reverses orientation as well as the
+    local x coordinate.
+    """
+    if reflect_x:
+        position = Position(-position.x, position.y, -position.angle)
     return rotate_position(position, origin.angle).translate(origin.x, origin.y)
 
 
-def transform_point(point: LayoutPoint, origin: Position) -> LayoutPoint:
-    transformed = transform_position(Position(point.x, point.y, 0), origin)
+def transform_point(
+    point: LayoutPoint, origin: Position, *, reflect_x: bool = False
+) -> LayoutPoint:
+    transformed = transform_position(
+        Position(point.x, point.y, 0), origin, reflect_x=reflect_x
+    )
     return LayoutPoint(transformed.x, transformed.y)
 
 
@@ -727,11 +741,14 @@ class Layout:
                     )
                     explicit = parent_explicit and cid in design.layout.placement
                 if parent_layout is not None:
+                    reflect_x = parent_layout.layer is Layer.BOTTOM
                     local = ComponentLayout(
                         id=rotate_position(local.id, parent_layout.component.angle),
                         id_orientation=local.id_orientation,
                         component=transform_position(
-                            local.component, parent_layout.component
+                            local.component,
+                            parent_layout.component,
+                            reflect_x=reflect_x,
                         ),
                         layer=combine_layer(parent_layout.layer, local.layer),
                     )
@@ -760,11 +777,16 @@ class Layout:
                 continue
             module_layout = self.get_placement(cid)
             module_position = module_layout.component
+            reflect_x = module_layout.layer is Layer.BOTTOM
             for item in component.parent.layout.flatten_silk():
                 flattened.append(
                     SilkLine(
-                        start=transform_position(item.start, module_position),
-                        end=transform_position(item.end, module_position),
+                        start=transform_position(
+                            item.start, module_position, reflect_x=reflect_x
+                        ),
+                        end=transform_position(
+                            item.end, module_position, reflect_x=reflect_x
+                        ),
                         layer=combine_layer(module_layout.layer, item.layer),
                     )
                 )
@@ -787,12 +809,13 @@ class Layout:
                 continue
             module_layout = self.get_placement(cid)
             origin = module_layout.component
+            reflect_x = module_layout.layer is Layer.BOTTOM
             for item in component.parent.layout.flatten_tracks(
                 net_name_resolver=net_name_resolver
             ):
                 common = {
-                    "start": transform_point(item.start, origin),
-                    "end": transform_point(item.end, origin),
+                    "start": transform_point(item.start, origin, reflect_x=reflect_x),
+                    "end": transform_point(item.end, origin, reflect_x=reflect_x),
                     "width": item.width,
                     "layer": combine_copper_layer(
                         module_layout.layer, item.layer, self.layer_count
@@ -804,7 +827,10 @@ class Layout:
                     flattened.append(TrackSegment(**common))
                 elif isinstance(item, TrackArc):
                     flattened.append(
-                        TrackArc(**common, mid=transform_point(item.mid, origin))
+                        TrackArc(
+                            **common,
+                            mid=transform_point(item.mid, origin, reflect_x=reflect_x),
+                        )
                     )
                 else:  # pragma: no cover - protected by the Track union
                     raise TypeError(f"Unsupported track: {type(item)}")
@@ -822,12 +848,18 @@ class Layout:
         for cid, component in self.design.components.items():
             if not isinstance(component, cmp.ModuleComponent):
                 continue
-            origin = self.get_placement(cid).component
+            module_layout = self.get_placement(cid)
+            origin = module_layout.component
+            reflect_x = module_layout.layer is Layer.BOTTOM
             for item in component.parent.layout.flatten_vias(
                 net_name_resolver=net_name_resolver
             ):
                 flattened.append(
-                    item._replace(location=transform_position(item.location, origin))
+                    item._replace(
+                        location=transform_position(
+                            item.location, origin, reflect_x=reflect_x
+                        )
+                    )
                 )
         return flattened
 
@@ -847,6 +879,7 @@ class Layout:
             if not isinstance(component, cmp.ModuleComponent):
                 continue
             module_layout = self.get_placement(cid)
+            reflect_x = module_layout.layer is Layer.BOTTOM
             for item in component.parent.layout.flatten_zones(
                 net_name_resolver=net_name_resolver
             ):
@@ -860,7 +893,11 @@ class Layout:
                             for layer in item.layers
                         ),
                         outline=tuple(
-                            transform_point(point, module_layout.component)
+                            transform_point(
+                                point,
+                                module_layout.component,
+                                reflect_x=reflect_x,
+                            )
                             for point in item.outline
                         ),
                     )
@@ -896,13 +933,18 @@ class Layout:
                 continue
             module_layout = self.get_placement(cid)
             module_position = module_layout.component
+            reflect_x = module_layout.layer is Layer.BOTTOM
             for item in component.parent.layout.flatten_fab():
                 layer = combine_layer(module_layout.layer, item.layer)
                 if isinstance(item, FabLine):
                     flattened.append(
                         FabLine(
-                            start=transform_position(item.start, module_position),
-                            end=transform_position(item.end, module_position),
+                            start=transform_position(
+                                item.start, module_position, reflect_x=reflect_x
+                            ),
+                            end=transform_position(
+                                item.end, module_position, reflect_x=reflect_x
+                            ),
                             layer=layer,
                         )
                     )
@@ -910,7 +952,9 @@ class Layout:
                     flattened.append(
                         FabText(
                             text=item.text,
-                            position=transform_position(item.position, module_position),
+                            position=transform_position(
+                                item.position, module_position, reflect_x=reflect_x
+                            ),
                             height=item.height,
                             width=item.width,
                             thickness=item.thickness,

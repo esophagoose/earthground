@@ -211,9 +211,9 @@ def test_kicad_export_composes_nested_override_with_immediate_parent_frame():
         if kicad.get_index(item) == "MID1_IN1_R1"
     )
 
-    assert footprint.at.x == pytest.approx(3)
-    assert footprint.at.y == pytest.approx(17)
-    assert footprint.at.angle % 360 == pytest.approx(0)
+    assert footprint.at.x == pytest.approx(11)
+    assert footprint.at.y == pytest.approx(23)
+    assert footprint.at.angle % 360 == pytest.approx(180)
     assert footprint.layer == "B.Cu"
 
 
@@ -528,11 +528,11 @@ def test_module_graphics_are_transformed_and_flipped():
     silk_line = exporter.board.graphic_item[0]
     fab_line = exporter.board.graphic_item[1]
     assert silk_line.layer == "B.SilkS"
-    assert silk_line.start == Point(x=8, y=21)
-    assert silk_line.end == Point(x=8, y=23)
+    assert silk_line.start == Point(x=8, y=19)
+    assert silk_line.end == Point(x=8, y=17)
     assert fab_line.layer == "B.Fab"
-    assert fab_line.start == Point(x=10, y=21)
-    assert fab_line.end == Point(x=8, y=21)
+    assert fab_line.start == Point(x=10, y=19)
+    assert fab_line.end == Point(x=8, y=19)
 
 
 def test_add_pour_sets_zone_net_name():
@@ -659,15 +659,15 @@ def test_exporter_flattens_module_copper_with_placement_and_net_scope():
     exporter.convert_to_kicad(design)
 
     segment, arc = exporter.board.track[:2]
-    assert segment.start == Point(x=8, y=21)
-    assert segment.end == Point(x=6, y=23)
+    assert segment.start == Point(x=8, y=19)
+    assert segment.end == Point(x=6, y=17)
     assert segment.layer == "B.Cu"
     assert segment.net == "RT1_SIG"
-    assert arc.mid == Point(x=5, y=24)
+    assert arc.mid == Point(x=5, y=16)
     assert arc.layer == "F.Cu"
     assert arc.net == "RT1_SIG"
     via = next(item for item in exporter.board.track if isinstance(item, pcb.TrackVia))
-    assert via.at == pcb.Position(x=7, y=22)
+    assert via.at == pcb.Position(x=7, y=18)
     assert via.net == "RT1_SIG"
     pour, zone = exporter.board.zone
     assert pour.layer == "B.Cu"
@@ -676,7 +676,7 @@ def test_exporter_flattens_module_copper_with_placement_and_net_scope():
     assert zone.net == "RT1_SIG"
     assert zone.polygon == [
         Point(x=10, y=20),
-        Point(x=10, y=22),
+        Point(x=10, y=18),
         Point(x=8, y=20),
     ]
 

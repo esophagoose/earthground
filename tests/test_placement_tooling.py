@@ -84,6 +84,30 @@ def test_anchored_track_rotates_with_parent_module():
     assert track.end.y == pytest.approx(25)
 
 
+def test_anchored_track_mirrors_with_bottom_parent_module():
+    module, first, second = _connected_pair()
+    module.name = "Module"
+    module.layout.placement["U1"] = layout.Placement(layout.Position(1, 0, 0))
+    module.layout.placement["U2"] = layout.Placement(layout.Position(4, 0, 0))
+    module.layout.track_between(first.pad(1), second.pad(1), width=0.25, layer="F.Cu")
+    parent = Design("Parent")
+    parent.add_module(module)
+    module_id = next(iter(parent.components))
+    parent.layout.placement[module_id] = layout.Placement(
+        layout.Position(10, 20, 90), layer=layout.Layer.BOTTOM
+    )
+
+    track = parent.layout.flatten_tracks()[0]
+    pads = flattened_pads(parent)
+    assert track.start == pads[f"{module_id}_U1"][0].center
+    assert track.end == pads[f"{module_id}_U2"][0].center
+    assert track.start.x == pytest.approx(10)
+    assert track.start.y == pytest.approx(18)
+    assert track.end.x == pytest.approx(10)
+    assert track.end.y == pytest.approx(15)
+    assert track.layer == "B.Cu"
+
+
 @pytest.mark.parametrize(
     "angle,layer_name,expected",
     [

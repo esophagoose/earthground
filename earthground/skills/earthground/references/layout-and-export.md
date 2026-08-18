@@ -107,7 +107,7 @@ layers. Rule areas, holes, curved zone boundaries, and non-through vias are
 rejected during IPC capture rather than silently discarded. Zone fill
 polygons and KiCad UUIDs are generated data and are not stored.
 
-For a module, place its virtual module refdes in the parent and its physical parts inside the child design layout. See the hierarchy reference for transform composition.
+For a module, place its virtual module refdes in the parent and its physical parts inside the child design layout. Child coordinates are authored in the module's top-view local frame. A bottom-side module instance reflects child positions, rotations, copper, and graphics across the module-local y-axis before applying the module rotation and translation. See the hierarchy reference for transform composition.
 
 ## Board configuration
 

@@ -5,6 +5,7 @@ import earthground.components as cmp
 import earthground.exporters.kicad as kicad
 import earthground.footprints.passives as pfp
 import earthground.layout as layout_lib
+from earthground.geometry import flattened_pads
 from earthground.importers.kicad import KicadFootprint
 from earthground.library.integrated_circuits.voltage_regulators.linear.lm317 import (
     LM317AMDTX,
@@ -154,6 +155,52 @@ def test_module_placement_on_bottom_layer_pushes_child_footprints_to_bottom():
 
     assert front_count == 5
     assert back_count == 5
+
+
+def test_bottom_module_reflects_child_origins_and_rotations():
+    module = Design("Asymmetric module", "MOD")
+    module.add_component(cmp.Resistor("1k"))
+    module.layout.placement["R1"] = layout_lib.Placement(
+        layout_lib.Position(12, 23, 30)
+    )
+    design = Design("Parent")
+    design.add_module(module)
+    design.layout.placement["MOD1"] = layout_lib.Placement(
+        layout_lib.Position(0, 0, 0),
+        layer=layout_lib.Layer.BOTTOM,
+    )
+
+    child = design.layout.flatten()["MOD1_R1"][0]
+    assert child.component == layout_lib.Position(-12, 23, -30)
+    assert child.layer is layout_lib.Layer.BOTTOM
+
+    exporter = kicad.KicadExporter(design)
+    exporter.convert_to_kicad(design)
+    footprint = exporter.board.footprint[0]
+    assert footprint.at == pcb.Position(x=-12, y=23, angle=30)
+    assert footprint.layer == "B.Cu"
+
+
+def test_bottom_module_keeps_support_part_beside_same_physical_ic_pin():
+    def module_pads(layer):
+        design = Design("Parent")
+        design.add_module(LM317AMDTX.generate_design(3.3))
+        design.layout.placement["REG1"] = layout_lib.Placement(
+            layout_lib.Position(0, 0, 0), layer=layer
+        )
+        return flattened_pads(design)
+
+    top = module_pads(layout_lib.Layer.TOP)
+    bottom = module_pads(layout_lib.Layer.BOTTOM)
+    top_ic_pin = next(pad for pad in top["REG1_U1"] if pad.pad == "1")
+    bottom_ic_pin = next(pad for pad in bottom["REG1_U1"] if pad.pad == "1")
+    top_support_pin = next(pad for pad in top["REG1_R1"] if pad.pad == "2")
+    bottom_support_pin = next(pad for pad in bottom["REG1_R1"] if pad.pad == "2")
+
+    assert bottom_ic_pin.center.x == -top_ic_pin.center.x
+    assert bottom_ic_pin.center.y == top_ic_pin.center.y
+    assert bottom_support_pin.center.x == -top_support_pin.center.x
+    assert bottom_support_pin.center.y == top_support_pin.center.y
 
 
 def test_bottom_layer_module_child_reference_stays_local_to_the_footprint():
