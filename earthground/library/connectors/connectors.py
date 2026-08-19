@@ -66,6 +66,7 @@ class ConnectorFootprint(ft.BaseFootprint):
         self.format = layout_format
         self.refdes_prefix = "J"
         self.pads = {i: ft.Pad([x, y], aperture) for i, x, y in self.get_locations()}
+        self.add_pin1_marker()
 
     def get_locations(self):
         xstart = -(self.rows - 1) * self.spacing / 2

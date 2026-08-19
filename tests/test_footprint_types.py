@@ -82,3 +82,24 @@ def test_get_bbox_and_courtyard_include_non_plated_holes():
 
     assert footprint.get_bbox() == ft.BoundingBox(2.5, -3.5, 5.5, -0.5)
     assert footprint.get_courtyard_bbox() == ft.BoundingBox(2.3, -3.7, 5.7, -0.3)
+
+
+def test_add_pin1_marker_places_silk_outside_pad_1():
+    footprint = ft.BaseFootprint()
+    footprint.pads = {
+        1: ft.Pad(
+            location=[-2, 1],
+            aperture=ap_lib.ApertureRectangle(width=1, height=0.4),
+        )
+    }
+
+    footprint.add_pin1_marker()
+
+    assert footprint.silk == [[(-2.875, 0.8), (-2.875, 1.2)]]
+
+
+def test_add_pin1_marker_requires_pad_1():
+    footprint = ft.BaseFootprint()
+
+    with pytest.raises(ValueError, match="without pad 1"):
+        footprint.add_pin1_marker()

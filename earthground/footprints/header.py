@@ -16,6 +16,7 @@ class TwoRowThroughHoleHeader(ft.BaseFootprint):
         for index, pad in PointOneInchHeader(row_count).pads.items():
             i = row_count + index
             self.pads[i] = ft.Pad((x, pad.location[1]), pad.aperture)
+        self.add_pin1_marker()
 
 
 class PointOneInchHeader(ft.BaseFootprint):
@@ -28,3 +29,4 @@ class PointOneInchHeader(ft.BaseFootprint):
         self.pads = {
             i: ft.Pad((0, i * spacing + start), aperture) for i in range(1, count + 1)
         }
+        self.add_pin1_marker()

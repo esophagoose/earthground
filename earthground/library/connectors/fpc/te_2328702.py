@@ -75,3 +75,4 @@ class TeFpcFootprint(ft.BaseFootprint):
             [(-cx, 0), (-cx, -cy), (xstart - aperture.width, -cy)],
             [(cx, 0), (cx, -cy), (abs(xstart) + aperture.width, -cy)],
         ]
+        self.add_pin1_marker()

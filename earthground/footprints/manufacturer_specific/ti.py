@@ -16,3 +16,4 @@ class DGS_VSSOP(ft.BaseFootprint):
             i: ft.Pad(location=(x, y), aperture=aperture)
             for i, x, y in ft.get_dual_side_locations(pin_count, width, pitch)
         }
+        self.add_pin1_marker()

@@ -57,3 +57,4 @@ class Qfn(ft.BaseFootprint):
         if ep:
             self.name += f"_EP_{ep.aperture.width}mmx{ep.aperture.height}mm"
             self.pads.update({"EP": ft.Pad([0, 0], ep.aperture)})
+        self.add_pin1_marker()

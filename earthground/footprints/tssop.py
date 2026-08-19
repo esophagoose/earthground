@@ -41,3 +41,4 @@ class TSSOP(ft.BaseFootprint):
             i: ft.Pad(location=(x, y), aperture=aperture)
             for i, x, y in ft.get_dual_side_locations(count, width.value, pitch.value)
         }
+        self.add_pin1_marker()

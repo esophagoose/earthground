@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-08-19
+
+### Fixed
+
+- Directional native footprints now include an explicit pin-1 silkscreen
+  marker, including TSSOP, QFN, VSSOP, SOT, power transistor, header, and
+  connector packages.
+
 ## [0.13.1] - 2026-08-18
 
 ### Fixed

@@ -79,6 +79,50 @@ class BaseFootprint:
     def __str__(self):
         return self.name
 
+    def add_pin1_marker(self, side: str = "left", clearance: float = 0.375) -> None:
+        """Add a short silkscreen line beside pad 1.
+
+        Native footprints do not receive orientation graphics from the exporter,
+        so directional packages must include their own pin-1 indication.
+        """
+        pad = self.pads.get(1, self.pads.get("1"))
+        if pad is None:
+            raise ValueError("Cannot add a pin-1 marker without pad 1")
+
+        if isinstance(pad.aperture, ap_lib.ApertureCircle):
+            half_width = half_height = pad.aperture.r
+        elif isinstance(pad.aperture, ap_lib.ApertureRectangle):
+            angle = math.radians(pad.aperture.rotation)
+            cos_angle = abs(math.cos(angle))
+            sin_angle = abs(math.sin(angle))
+            half_width = (
+                cos_angle * pad.aperture.width / 2 + sin_angle * pad.aperture.height / 2
+            )
+            half_height = (
+                sin_angle * pad.aperture.width / 2 + cos_angle * pad.aperture.height / 2
+            )
+        else:
+            raise TypeError(
+                f"Unsupported pad aperture for pin-1 marker: {pad.aperture!r}"
+            )
+
+        x, y = pad.location
+        if side == "left":
+            marker_x = x - half_width - clearance
+            marker = [(marker_x, y - half_height), (marker_x, y + half_height)]
+        elif side == "right":
+            marker_x = x + half_width + clearance
+            marker = [(marker_x, y - half_height), (marker_x, y + half_height)]
+        elif side == "top":
+            marker_y = y - half_height - clearance
+            marker = [(x - half_width, marker_y), (x + half_width, marker_y)]
+        elif side == "bottom":
+            marker_y = y + half_height + clearance
+            marker = [(x - half_width, marker_y), (x + half_width, marker_y)]
+        else:
+            raise ValueError(f"Invalid pin-1 marker side: {side!r}")
+        self.silk.append(marker)
+
     def get_bbox(self) -> BoundingBox:
         min_x, min_y = float("inf"), float("inf")
         max_x, max_y = float("-inf"), float("-inf")

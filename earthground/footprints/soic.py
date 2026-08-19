@@ -71,11 +71,4 @@ class SOIC(ft.BaseFootprint):
             i: ft.Pad(location=(x, y), aperture=aperture)
             for i, x, y in ft.get_dual_side_locations(count, width.value, self.pitch)
         }
-        pin1_marker_x = self.pads[1].location[0] - aperture.width / 2 - 0.375
-        pin1_marker_y = self.pads[1].location[1] - aperture.height / 2
-        self.silk.append(
-            [
-                (pin1_marker_x, pin1_marker_y),
-                (pin1_marker_x, pin1_marker_y + aperture.height),
-            ]
-        )
+        self.add_pin1_marker()

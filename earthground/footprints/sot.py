@@ -32,6 +32,7 @@ class SOT23(ft.BaseFootprint):
             2: ft.Pad(location=[pin_spacing_x, pin_spacing_y], aperture=aperture),
             3: ft.Pad(location=[0, -pin_spacing_y], aperture=aperture),
         }
+        self.add_pin1_marker()
 
 
 class SOT23_6(ft.BaseFootprint):
@@ -58,6 +59,7 @@ class SOT23_6(ft.BaseFootprint):
             5: ft.Pad(location=[row_offset, 0.0], aperture=aperture),
             6: ft.Pad(location=[row_offset, pin_pitch], aperture=aperture),
         }
+        self.add_pin1_marker()
 
 
 class SC70(ft.BaseFootprint):
@@ -83,3 +85,4 @@ class SC70(ft.BaseFootprint):
             4: ft.Pad(location=(body_width / 2, -pitch), aperture=aperture),
             5: ft.Pad(location=(body_width / 2, pitch), aperture=aperture),
         }
+        self.add_pin1_marker()

@@ -32,6 +32,7 @@ class TO252(ft.BaseFootprint):
             2: ft.Pad(location=[ep_center_offset, 0], aperture=ep),
             3: ft.Pad(location=[pad_center_offset, pitch], aperture=pad),
         }
+        self.add_pin1_marker()
 
 
 class TO263(ft.BaseFootprint):
@@ -63,6 +64,7 @@ class TO263(ft.BaseFootprint):
             2: ft.Pad(location=[0, 0], aperture=ep),
             3: ft.Pad(location=[pad_center_offset, pitch], aperture=pad),
         }
+        self.add_pin1_marker()
 
 
 class TO277A(ft.BaseFootprint):
@@ -88,3 +90,4 @@ class TO277A(ft.BaseFootprint):
             2: ft.Pad(location=[x_pitch, 0], aperture=ep),
             3: ft.Pad(location=[-x_pitch, y_pitch], aperture=pad),
         }
+        self.add_pin1_marker()
