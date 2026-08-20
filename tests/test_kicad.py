@@ -705,6 +705,32 @@ def test_exporter_keeps_same_prefix_parent_and_child_pads_connected():
     assert "PD1_PD1_GATE_DRV" not in {item.name for item in exporter.board.net}
 
 
+def test_exporter_keeps_set_ports_ancestor_renamed_net_connected():
+    leaf = Design("Leaf", "LEAF", ports=["VOUT", "GND"])
+    leaf_resistor = leaf.add_component(cmp.Resistor("1k"))
+    leaf.connect([leaf_resistor.pins[1], leaf.port["VOUT"]], "VOUT")
+    leaf.connect([leaf_resistor.pins[2], leaf.port["GND"]], "GND")
+
+    board = Design("Board", "BRD", ports=["P5V0", "GND"])
+    child = board.add_module(leaf)
+    child.set_ports({"VOUT": "P5V0", "GND": "GND"})
+
+    top = Design("Top", "TOP")
+    board = top.add_module(board)
+    board.set_ports({"P5V0": "P5V0_FC", "GND": "GND"})
+    load = top.add_component(cmp.Resistor("10k"))
+    top.connect([load.pins[1]], "P5V0_FC")
+    top.connect([load.pins[2]], "GND")
+
+    exporter = kicad.KicadExporter(top)
+    exporter.convert_to_kicad(top)
+
+    footprints = {kicad.get_index(item): item for item in exporter.board.footprint}
+    assert footprints["BRD1_LEAF1_R1"].pads[0].net.name == "P5V0_FC"
+    assert footprints["R1"].pads[0].net.name == "P5V0_FC"
+    assert "BRD1_LEAF1_P5V0" not in {item.name for item in exporter.board.net}
+
+
 def test_exporter_resolves_sibling_local_net_aliases_for_pads_and_copper():
     design = Design("Alias board", "TOP")
     design.layout.outline = layout_lib.BoundingBox(x1=0, y1=0, x2=30, y2=40)

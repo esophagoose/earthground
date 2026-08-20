@@ -48,6 +48,34 @@ def _build_parent_with_ported_child() -> Design:
     return design
 
 
+def _build_ancestor_renamed_rail(
+    child_wiring: str = "set_ports", *, rename_before_child_wiring: bool = False
+):
+    leaf = Design("Leaf", "LEAF", ports=["VOUT", "GND"])
+    leaf_resistor = leaf.add_component(Resistor("1k"))
+    leaf.connect([leaf_resistor.pins[1], leaf.port["VOUT"]], "VOUT")
+    leaf.connect([leaf_resistor.pins[2], leaf.port["GND"]], "GND")
+
+    board = Design("Board", "BRD", ports=["P5V0", "GND"])
+    child = board.add_module(leaf)
+    if child_wiring == "connect":
+        board.connect([child.port["VOUT"], board.port["P5V0"]], "P5V0")
+        board.connect([child.port["GND"], board.port["GND"]], "GND")
+    elif not rename_before_child_wiring:
+        child.set_ports({"VOUT": "P5V0", "GND": "GND"})
+
+    top = Design("Top", "TOP")
+    board = top.add_module(board)
+    board.set_ports({"P5V0": "P5V0_FC", "GND": "GND"})
+    if child_wiring == "set_ports" and rename_before_child_wiring:
+        child.set_ports({"VOUT": "P5V0", "GND": "GND"})
+
+    load = top.add_component(Resistor("10k"))
+    top.connect([load.pins[1]], "P5V0_FC")
+    top.connect([load.pins[2]], "GND")
+    return top, board, child, leaf_resistor, load
+
+
 def _build_switched_supply() -> Design:
     design = Design("SwitchedSupply", "VS", ports=["VIN", "SAFE_3V3", "GND"])
     load_switch = design.add_module(_build_switch())
@@ -183,6 +211,22 @@ def test_parent_pullups_preserve_distinct_child_port_nets():
     assert parent.pin_to_net[sda_pullup.pins[1]].name == "P3V3"
 
 
+def test_set_ports_keeps_standalone_and_pin_connections_internal():
+    standalone = Design("Standalone", "ST", ports=["OUT"])
+    standalone.set_ports({"OUT": "SIGNAL"})
+
+    assert standalone.pin_to_net[standalone.port["OUT"]].name == "SIGNAL"
+
+    parent = Design("Parent")
+    child = parent.add_module(Design("Child", "CH", ports=["OUT"]))
+    resistor = child.add_component(Resistor("1k"))
+    child.set_ports({"OUT": resistor.pins[1]})
+
+    assert child.pin_to_net[child.port["OUT"]].name == "CH1_OUT"
+    assert child.pin_to_net[resistor.pins[1]].name == "CH1_OUT"
+    assert child.port["OUT"] not in parent.pin_to_net
+
+
 def test_adding_nested_module_propagates_scoped_net_names_through_child_ports():
     board = Design("Board")
     supply = board.add_module(_build_switched_supply())
@@ -271,6 +315,34 @@ def test_nested_port_connected_nets_still_merge_through_parent_ports():
     assert parent2_resistor.pins[1] in top.nets["TOP2"].connections
     assert parent1_resistor.pins[1] not in top.nets["TOP2"].connections
     assert parent2_resistor.pins[1] not in top.nets["TOP1"].connections
+
+
+def test_set_ports_follows_ancestor_net_rename_like_connect():
+    for child_wiring in ("connect", "set_ports"):
+        top, board, child, leaf_resistor, load = _build_ancestor_renamed_rail(
+            child_wiring
+        )
+        resolved = top._resolved_net_connections()
+
+        assert leaf_resistor.pins[1] in resolved["P5V0_FC"]
+        assert load.pins[1] in resolved["P5V0_FC"]
+        assert [name for name in resolved if "P5V0" in name] == ["P5V0_FC"]
+        assert board.pin_to_net[child.port["VOUT"]].name == "P5V0_FC"
+        assert board.pin_to_net[board.port["P5V0"]].name == "P5V0_FC"
+        assert child.pin_to_net[child.port["VOUT"]].name == "P5V0_FC"
+
+
+def test_set_ports_uses_existing_ancestor_renamed_net():
+    top, board, child, leaf_resistor, load = _build_ancestor_renamed_rail(
+        rename_before_child_wiring=True
+    )
+    resolved = top._resolved_net_connections()
+
+    assert leaf_resistor.pins[1] in resolved["P5V0_FC"]
+    assert load.pins[1] in resolved["P5V0_FC"]
+    assert [name for name in resolved if "P5V0" in name] == ["P5V0_FC"]
+    assert board.pin_to_net[child.port["VOUT"]].name == "P5V0_FC"
+    assert child.pin_to_net[child.port["VOUT"]].name == "P5V0_FC"
 
 
 def test_merge_nets_propagates_target_name_through_child_ports():

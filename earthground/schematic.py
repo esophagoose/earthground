@@ -91,6 +91,7 @@ class Design:
         self._pin_to_net: Dict[cmp.Pin, cmp.Net] = {}
         self._nets_view = MappingProxyType(self._nets)
         self._pin_to_net_view = MappingProxyType(self._pin_to_net)
+        self._parent_design: Optional["Design"] = None
         self.busses = {}
         self.default_passive_size = "0603"
         self.port = Ports(ports, self)
@@ -258,6 +259,7 @@ class Design:
         # Restore the symbol's parent to the module, since it logically belongs to the module
         # even though it's placed in the parent design
         module.port.symbol.parent = module
+        module._parent_design = self
         return module
 
     def add_component(self, component: cmp.Component) -> cmp.Component:
@@ -821,6 +823,12 @@ class Design:
         If a port is connected to a net name, the corresponding pin will be joined to that net.
         If a port is connected to a pin, both will be joined to the same net.
 
+        When called on a design that has already been added as a module, string
+        connections are also established in the containing design. If the name
+        identifies a port on the containing design, that port is included in
+        the connection so later ancestor net renames propagate through the
+        complete hierarchy.
+
         :param port_connections: Dictionary mapping port names to either net names or pins
         :type port_connections: Dict[str, Union[str, cmp.Pin]]
         :return: None
@@ -865,6 +873,26 @@ class Design:
                     net_name = f"{self.short_name}_{port_name}"
                     self.join_net(port_pin, net_name)
                     self.join_net(connection, net_name)
+
+        if self._parent_design is None:
+            return
+
+        for port_name, connection in port_connections.items():
+            if not isinstance(connection, str):
+                continue
+
+            parent_pins = [self.port[port_name]]
+            parent_net_name = connection
+            if connection in self._parent_design.port.names:
+                parent_port = self._parent_design.port[connection]
+                parent_pins.append(parent_port)
+                existing_name = self._parent_design._get_existing_net_name_from_pin(
+                    parent_port
+                )
+                if existing_name is not None:
+                    parent_net_name = existing_name
+
+            self._parent_design.connect(parent_pins, parent_net_name)
 
     def iter_designs(self) -> Iterator["Design"]:
         """Yield this design and every nested module depth-first."""

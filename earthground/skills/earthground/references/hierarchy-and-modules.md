@@ -32,6 +32,10 @@ Create a fresh module per instance. `add_module` mutates its `short_name`, nets,
 - Connect that same port from the parent to expose it externally.
 - Do not assign `module.port.OUT = pin` or `module.port["OUT"] = pin`; direct setting is prohibited.
 - `set_ports({...})` accepts net-name strings or pins after construction.
+- On a standalone design, `set_ports()` defines internal port wiring. After a
+  design has been added as a module, a string value also connects that port in
+  the containing design. A value matching a containing-design port connects
+  both ports, so later ancestor net renames propagate through the hierarchy.
 
 The port symbol is virtual. It exists in the parent component map for hierarchy/layout bookkeeping but is skipped as a physical footprint.
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-08-20
+
+### Fixed
+
+- String-valued `set_ports()` connections on instantiated modules now follow
+  ancestor net renames, preventing hierarchical rails and buses from splitting
+  into disconnected scoped nets during KiCad export.
+
 ## [0.13.2] - 2026-08-19
 
 ### Fixed
