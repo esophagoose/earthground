@@ -5,6 +5,7 @@ import pytest
 from earthground.standard_values import (
     SiNumber,
     find_closest_ratio,
+    find_closest_value,
     get_standard_values,
     voltage_divider,
 )
@@ -21,6 +22,37 @@ def test_get_standard_values():
     values = get_standard_values(48)
     assert len(values) == 48, "E48 series should have 48 values"
     assert 9.09 in values, "9.09 should be in E48 series"
+
+
+@pytest.mark.parametrize("series", [24, 96])
+def test_find_closest_value_round_trips_exact_standard_values(series):
+    for mantissa in get_standard_values(series):
+        for decade in range(-3, 7):
+            expected = Decimal(str(mantissa)) * Decimal(10) ** decade
+
+            assert find_closest_value(float(expected), E=series) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (0.91, "0.909"),
+        (0.22, "0.221"),
+        (0.102, "0.102"),
+        (0.047, "0.0475"),
+        (0.0022, "0.00221"),
+        (3.3e-6, "0.00000332"),
+        (4.8e-9, "4.75e-9"),
+    ],
+)
+def test_find_closest_value_uses_e_series_below_one(value, expected):
+    assert find_closest_value(value, E=96) == Decimal(expected)
+
+
+@pytest.mark.parametrize("value", [-1, 0, float("inf"), float("nan")])
+def test_find_closest_value_rejects_invalid_values(value):
+    with pytest.raises(ValueError, match="positive finite"):
+        find_closest_value(value)
 
 
 @pytest.mark.parametrize(

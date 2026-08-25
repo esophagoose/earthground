@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.4] - 2026-08-25
+
+### Fixed
+
+- E-series value selection now preserves exact preferred values and correctly
+  normalizes values below one instead of rounding them up to a power of ten.
+
 ## [0.13.3] - 2026-08-20
 
 ### Fixed

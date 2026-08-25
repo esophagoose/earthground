@@ -52,11 +52,20 @@ def get_standard_values(E=24):
 
 
 def find_closest_value(value, E=24):
+    value = Decimal(str(value))
+    if not value.is_finite() or value <= 0:
+        raise ValueError("value must be a positive finite number")
+
     standard_values = get_standard_values(E)
-    magnitude = int(math.log10(value))
-    normalized_value = value / 10**magnitude
-    diff = min(standard_values, key=lambda x: abs(x - normalized_value))
-    return 10**magnitude * diff
+    # Decimal.adjusted() is floor(log10(value)) without converting the input
+    # through a binary float. This keeps values below one in the correct decade.
+    magnitude = value.adjusted()
+    normalized_value = value / Decimal(10) ** magnitude
+    closest = min(
+        (Decimal(str(candidate)) for candidate in standard_values),
+        key=lambda candidate: abs(candidate - normalized_value),
+    )
+    return closest * Decimal(10) ** magnitude
 
 
 def find_closest_ratio(ratio, E=24):
@@ -89,7 +98,7 @@ def find_closest_ratio(ratio, E=24):
 
 def voltage_divider(
     vsupply: float, vout: float, desired_resistance: float = 1.0
-) -> tuple[float, float]:
+) -> tuple[Decimal, Decimal]:
     """
     Calculate resistor values for a voltage divider.
 
@@ -107,11 +116,13 @@ def voltage_divider(
     # R2 = Vout * R_total / Vsupply
     # R1 = R_total - R2
 
-    r_total = desired_resistance
-    r2 = find_closest_value(vout * r_total / vsupply)
+    vsupply_decimal = Decimal(str(vsupply))
+    vout_decimal = Decimal(str(vout))
+    r_total = Decimal(str(desired_resistance))
+    r2 = find_closest_value(vout_decimal * r_total / vsupply_decimal)
     r1 = find_closest_value(r_total - r2)
-    vout_actual = vsupply * r2 / (r1 + r2)
-    error = abs(vout - vout_actual) / vout * 100
+    vout_actual = vsupply_decimal * r2 / (r1 + r2)
+    error = abs(vout_decimal - vout_actual) / vout_decimal * 100
     log.debug("Voltage divider: %sV -> %sV, R1: %s, R2: %s", vsupply, vout, r1, r2)
     log.debug(
         "Output voltage: expected %sV, actual %sV",
