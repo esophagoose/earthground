@@ -46,6 +46,50 @@ def test_parse_footprint():
     assert footprint.pads[1].net.name == "NET_B"
 
 
+def test_parse_footprint_marks_dnp_for_bom_and_position_exclusion():
+    design = Design("TEST")
+    component = cmp.Resistor(100)
+    component.footprint = pfp.PassiveSmd(pfp.PassivePackage.R0805)
+    component.dnp = True
+    design.add_component(component)
+
+    footprint = kicad.KicadExporter(design).parse_footprint(design, component)
+
+    assert footprint.attr == [
+        "exclude_from_pos_files",
+        "exclude_from_bom",
+        "dnp",
+    ]
+
+
+def test_parse_imported_dnp_footprint_preserves_existing_attributes():
+    design = Design("TEST")
+    component = cmp.Component("U")
+    component.name = "ImportedDnp"
+    component.footprint = KicadFootprint(
+        "Test",
+        "ImportedDnp",
+        """
+        (footprint "ImportedDnp"
+          (version 20240108)
+          (generator "test")
+          (layer "F.Cu")
+          (attr smd))
+        """.strip(),
+    )
+    component.dnp = True
+    design.add_component(component)
+
+    footprint = kicad.KicadExporter(design).parse_footprint(design, component)
+
+    assert footprint.attr == [
+        "smd",
+        "exclude_from_pos_files",
+        "exclude_from_bom",
+        "dnp",
+    ]
+
+
 def test_parse_native_footprint_adds_courtyard_from_bounding_box():
     design = Design("TEST")
     component = cmp.Resistor(100)
@@ -223,13 +267,15 @@ def test_strict_kicad_export_treats_loaded_child_override_as_explicit(tmp_path):
     design = Design("Parent")
     design.add_module(module)
     yaml_path = tmp_path / "layout.yaml"
-    yaml_path.write_text("""
+    yaml_path.write_text(
+        """
 schema_version: 1
 placements:
   CH1: {x: 0, y: 0, rotation: 0}
 overrides:
   CH1_R1: {x: 3, y: 4, rotation: 0}
-""".lstrip())
+""".lstrip()
+    )
     design.layout.load_layout_from_yaml(yaml_path)
 
     kicad.KicadExporter(design, strict_placement=True).convert_to_kicad(design)

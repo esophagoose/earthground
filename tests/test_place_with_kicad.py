@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import yaml
 
+import earthground.components as cmp
 import earthground.layout as layout_lib
 import earthground.tools.place_with_kicad as place_module
 from earthground.cli import main as cli_main
@@ -363,6 +364,46 @@ def test_poll_loop_does_not_write_module_copper_to_top_level_yaml(tmp_path):
     assert saved_tracks == [PlaceWithKicad.track_to_yaml_entry(top_level_track)]
 
 
+def test_module_copper_subtraction_uses_exported_parent_net_names(tmp_path):
+    module = Design("ROUTED MODULE", "MOD", ports=["OUT"])
+    resistor = module.add_component(cmp.Resistor("1k"))
+    module.connect([resistor.pins[1], module.port["OUT"]], "LOCAL_OUT")
+    module_track = layout_lib.TrackSegment(
+        start=layout_lib.LayoutPoint(1, 2),
+        end=layout_lib.LayoutPoint(3, 4),
+        width=0.25,
+        layer="F.Cu",
+        net_name="LOCAL_OUT",
+    )
+    module.layout.tracks.append(module_track)
+    module.layout.vias.append(
+        layout_lib.ViaConfig(layout_lib.Position(3, 4, 0), "LOCAL_OUT", 0.8, 0.4)
+    )
+    module.layout.zones.append(
+        layout_lib.Zone(
+            net_name="LOCAL_OUT",
+            layers=("F.Cu",),
+            outline=(
+                layout_lib.LayoutPoint(0, 0),
+                layout_lib.LayoutPoint(5, 0),
+                layout_lib.LayoutPoint(0, 5),
+            ),
+        )
+    )
+
+    design = Design("TOP")
+    module = design.add_module(module)
+    design.connect([module.port["OUT"]], "BOARD_OUT")
+    tool = PlaceWithKicad(script_path=tmp_path / "design.py")
+    tool.design = design
+
+    module_copper = tool.module_copper_sections()
+
+    assert {item["net"] for item in module_copper["tracks"]} == {"BOARD_OUT"}
+    assert {item["net"] for item in module_copper["vias"]} == {"BOARD_OUT"}
+    assert {item["net"] for item in module_copper["zones"]} == {"BOARD_OUT"}
+
+
 def test_poll_loop_persists_deletion_of_last_track(tmp_path):
     position = SimpleNamespace(x_mm=1.0, y_mm=2.0, angle_deg=0.0, layer="F.Cu")
     track = layout_lib.TrackSegment(
@@ -389,7 +430,8 @@ def test_poll_loop_persists_deletion_of_last_track(tmp_path):
                 raise KeyboardInterrupt
 
     yaml_path = tmp_path / "layout.yaml"
-    yaml_path.write_text("""
+    yaml_path.write_text(
+        """
 schema_version: 1
 placements:
   R1: {x: 1, y: 2, rotation: 0}
@@ -400,7 +442,8 @@ tracks:
     width: 0.25
     start: {x: 1, y: 2}
     end: {x: 3, y: 4}
-""".lstrip())
+""".lstrip()
+    )
     tool = PlaceWithKicad(
         script_path=tmp_path / "design.py",
         yaml_path=yaml_path,

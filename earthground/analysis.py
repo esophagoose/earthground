@@ -280,6 +280,18 @@ def _solve_resistor_node(branches) -> Optional[sv.ValueBounds]:
         return None
     if any(voltage.min is None or voltage.max is None for _, voltage in branches):
         return None
+    # A zero-ohm branch is an ideal short, so the node simply takes that
+    # branch's voltage. Without this the conductance sum below divides by
+    # zero, and 0 ohm links are common as jumpers and net ties.
+    shorts = [voltage for resistor, voltage in branches if resistor.value.value == 0]
+    if shorts:
+        first = shorts[0]
+        if any(
+            other.min != first.min or other.max != first.max for other in shorts[1:]
+        ):
+            # Conflicting shorts: leave the node unresolved rather than guess.
+            return None
+        return sv.volts(first.min, typ=first.typ, max=first.max, source=first.source)
     corners = []
     ranges = [
         (

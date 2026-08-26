@@ -114,6 +114,23 @@ def test_generated_board_round_trips_and_opens_in_kicad_10(tmp_path: Path):
     _assert_kicad_accepts(output, tmp_path)
 
 
+def test_dnp_footprint_attributes_round_trip_through_board_file(tmp_path: Path):
+    design = _resistor_design("DNP")
+    design.components["R1"].dnp = True
+
+    KicadExporter(design).save(tmp_path)
+    output = tmp_path / "DNP.kicad_pcb"
+    board_text = output.read_text(encoding="utf-8")
+    board = read_from_file(output).model
+
+    assert "(attr exclude_from_pos_files exclude_from_bom dnp)" in board_text
+    assert board.footprint[0].attr == [
+        "exclude_from_pos_files",
+        "exclude_from_bom",
+        "dnp",
+    ]
+
+
 def test_rounded_board_outline_round_trips_and_reexports_idempotently(
     tmp_path: Path,
 ):

@@ -139,7 +139,7 @@ KiCad footprints include hidden metadata properties for MPN, manufacturer, datas
 
 Constructing with `pcb_path=` loads a board, but inspect the current constructor carefully before relying on update-in-place behavior: state initialization differs from the new-board branch.
 
-Bottom-side export mirrors geometry, swaps F/B layer names, mirrors reference justification, and negates footprint angle. Cover imported and native footprints in tests when changing it.
+Bottom-side export mirrors geometry, swaps F/B layer names, mirrors reference justification, and negates footprint angle. Cover imported and native footprints in tests when changing it. Components with `dnp = True` remain on the board for optional stuffing, but their KiCad footprints receive `dnp`, `exclude_from_bom`, and `exclude_from_pos_files` attributes.
 
 ## JLCPCB
 

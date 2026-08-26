@@ -486,15 +486,36 @@ class PlaceWithKicad:
         if self.design is None:
             raise ValueError("design must be loaded before resolving module copper")
         design_layout = self.design.layout
+        # Match the names written to the KiCad board. Module ports can make a
+        # local net resolve to a differently named parent net, and subtracting
+        # the unresolved name would silently retain that module-owned copper.
+        net_name_resolver = kicad_exporter.KicadExporter(self.design).resolve_net_name
         flattened = self.copper_items_to_yaml_sections(
-            design_layout.flatten_tracks(),
-            design_layout.flatten_vias(),
-            design_layout.flatten_zones(),
+            design_layout.flatten_tracks(net_name_resolver=net_name_resolver),
+            design_layout.flatten_vias(net_name_resolver=net_name_resolver),
+            design_layout.flatten_zones(net_name_resolver=net_name_resolver),
         )
         top_level = self.copper_items_to_yaml_sections(
-            design_layout.tracks,
-            design_layout.vias,
-            design_layout.zones,
+            (
+                dataclasses.replace(
+                    track,
+                    net_name=net_name_resolver(self.design, track.net_name),
+                )
+                for track in design_layout.tracks
+            ),
+            (
+                via._replace(
+                    net_name=net_name_resolver(self.design, via.net_name),
+                )
+                for via in design_layout.vias
+            ),
+            (
+                dataclasses.replace(
+                    zone,
+                    net_name=net_name_resolver(self.design, zone.net_name),
+                )
+                for zone in design_layout.zones
+            ),
         )
         return self.subtract_copper_sections(flattened, top_level)
 

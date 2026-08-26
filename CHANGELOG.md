@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5] - 2026-08-26
+
+### Added
+
+- KiCad export marks DNP footprints as `dnp`, `exclude_from_bom`, and
+  `exclude_from_pos_files` while retaining the footprint for optional stuffing.
+
+### Fixed
+
+- Tier 2 resistor-network analysis now treats zero-ohm branches as ideal
+  shorts instead of dividing by zero.
+- `earthground kicad place` now matches module-owned copper using the same
+  canonical hierarchical net names as KiCad export, preventing renamed module
+  tracks, vias, and zones from accumulating in the top-level layout sidecar.
+
 ## [0.13.4] - 2026-08-25
 
 ### Fixed

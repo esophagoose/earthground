@@ -26,6 +26,12 @@ from earthground.importers.kicad import KicadFootprint
 
 log = logging.getLogger(__name__)
 
+DNP_FOOTPRINT_ATTRIBUTES = (
+    "exclude_from_pos_files",
+    "exclude_from_bom",
+    "dnp",
+)
+
 
 def _to_kicad_position(position: layout_lib.Position | pcb.Position) -> pcb.Position:
     if isinstance(position, pcb.Position):
@@ -99,6 +105,19 @@ def _hide_text_on_layer(footprint: pcb.Footprint, suffix: str) -> None:
             _set_text_hidden(item, True)
 
 
+def _add_footprint_attributes(
+    footprint: pcb.Footprint, attributes: tuple[str, ...]
+) -> None:
+    raw_attributes = getattr(footprint, "attr", ()) or ()
+    existing = (
+        [raw_attributes] if isinstance(raw_attributes, str) else list(raw_attributes)
+    )
+    for attribute in attributes:
+        if attribute not in existing:
+            existing.append(attribute)
+    setattr(footprint, "attr", existing)
+
+
 class KicadExporter:
     def __init__(
         self,
@@ -165,8 +184,13 @@ class KicadExporter:
         self._canonical_net_names = canonical_net_names
         self._resolved_net_names = tuple(resolved_connections)
 
-    def _canonical_net_name(self, schematic: sch_lib.Design, local_name: str) -> str:
+    def resolve_net_name(self, schematic: sch_lib.Design, local_name: str) -> str:
+        """Return the board-level name emitted for a design-local net."""
         return self._canonical_net_names.get(schematic, {}).get(local_name, local_name)
+
+    def _canonical_net_name(self, schematic: sch_lib.Design, local_name: str) -> str:
+        """Compatibility alias for the formerly private resolver."""
+        return self.resolve_net_name(schematic, local_name)
 
     def convert_to_kicad(self, schematic: sch_lib.Design):
         self._refresh_resolved_net_names(schematic)
@@ -209,22 +233,22 @@ class KicadExporter:
             self.builder.add_footprint(footprint)
 
         for track in schematic.layout.flatten_tracks(
-            net_name_resolver=self._canonical_net_name
+            net_name_resolver=self.resolve_net_name
         ):
             self.add_track(track)
 
         for pour in schematic.layout.flatten_pours(
-            net_name_resolver=self._canonical_net_name
+            net_name_resolver=self.resolve_net_name
         ):
             self.add_pours(pour)
 
         for zone in schematic.layout.flatten_zones(
-            net_name_resolver=self._canonical_net_name
+            net_name_resolver=self.resolve_net_name
         ):
             self.add_zone(zone)
 
         for via in schematic.layout.flatten_vias(
-            net_name_resolver=self._canonical_net_name
+            net_name_resolver=self.resolve_net_name
         ):
             log.info("Adding via: %s", via)
             self.add_via(via)
@@ -305,7 +329,7 @@ class KicadExporter:
                 net = schematic.pin_to_net.get(pin)
                 if net:
                     pad.net = self.builder.ensure_net(
-                        self._canonical_net_name(schematic, net.name)
+                        self.resolve_net_name(schematic, net.name)
                     )
 
         else:
@@ -332,9 +356,7 @@ class KicadExporter:
                 pin = component.pins[index]
                 net = schematic.pin_to_net.get(pin)
                 net_ref = (
-                    self.builder.ensure_net(
-                        self._canonical_net_name(schematic, net.name)
-                    )
+                    self.builder.ensure_net(self.resolve_net_name(schematic, net.name))
                     if net
                     else None
                 )
@@ -461,6 +483,8 @@ class KicadExporter:
                 layer=f"{'B' if _is_bottom_layer(layer) else 'F'}.Fab",
                 hide=True,
             )
+        if component.dnp:
+            _add_footprint_attributes(footprint_builder.model, DNP_FOOTPRINT_ATTRIBUTES)
         if not isinstance(component.footprint, KicadFootprint):
             footprint_builder.place(
                 pcb.Position(
