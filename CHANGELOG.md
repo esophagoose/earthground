@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.6] - 2026-10-01
+
+### Fixed
+
+- Components now reject non-`Ratings` values assigned to `abs_max` or
+  `recommended` with a contextual error, and reporting APIs defensively
+  validate rating metadata before consuming it.
+
 ## [0.13.5] - 2026-08-26
 
 ### Added

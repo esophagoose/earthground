@@ -314,6 +314,7 @@ def _selected_resistance(model: Optional[ThermalModel]):
 
 def _row(design, resolved: ResolvedComponent, analysis: DesignAnalysis):
     component = resolved.component
+    abs_max = cmp.require_component_ratings(component, "abs_max", component.abs_max)
     power = estimate_power(component, analysis)
     metric, resistance = _selected_resistance(component.thermal)
     notes = list(power.notes)
@@ -335,8 +336,8 @@ def _row(design, resolved: ResolvedComponent, analysis: DesignAnalysis):
             junction = design._ambient + component.thermal.r_ja * power.power
             sources.extend(design._ambient.source)
             sources.extend(component.thermal.r_ja.source)
-            if "tj" in component.abs_max:
-                coverage = component.abs_max["tj"].covers(junction)
+            if "tj" in abs_max:
+                coverage = abs_max["tj"].covers(junction)
                 if coverage is not sv.CheckStatus.PASS:
                     status = coverage
                     notes.append(
@@ -378,6 +379,8 @@ def _row(design, resolved: ResolvedComponent, analysis: DesignAnalysis):
 
 
 def build_report(design) -> ThermalReport:
+    for component in design.iter_components():
+        component.validate_ratings()
     analysis = DesignAnalysis(design)
     rows = tuple(
         _row(design, resolved, analysis)

@@ -681,9 +681,9 @@ class Design:
 
         bus_types = [type(bus) for bus in busses]
         bus_type = bus_types[0].__name__
-        assert all(
-            t == type(busses[0]) for t in bus_types
-        ), f"Mismatch busses! {bus_types}"
+        assert all(t == type(busses[0]) for t in bus_types), (
+            f"Mismatch busses! {bus_types}"
+        )
         if bus_index is None:
             # Check if either bus is already connected to a bus
             for bus in busses:
@@ -969,6 +969,8 @@ class Design:
         errors = []
         errors.extend(signal_integrity.validate_design(self))
         components = list(self.iter_components())
+        for component in components:
+            component.validate_ratings()
         if not skip_footprint_check:
             for component in components:
                 log.debug(f"Validated: {component}")

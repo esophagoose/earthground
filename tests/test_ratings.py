@@ -9,6 +9,7 @@ from earthground.library.integrated_circuits.logic.level_shifters.lsf0102 import
 )
 from earthground.ratings import Ratings
 import earthground.standard_values as sv
+from earthground.schematic import Design
 
 
 def test_ratings_are_open_dimension_checked_and_immutable():
@@ -41,3 +42,51 @@ def test_component_defaults_and_lsf0102_reference_migration():
     )
     assert isinstance(part.pins.by_name("VREF_A").spec, cmp.PowerPinSpec)
     assert part.pins.by_name("VREF_A").erc.power_role is cmp.PowerRole.INPUT
+
+
+@pytest.mark.parametrize("attribute", ["abs_max", "recommended"])
+def test_component_rejects_invalid_ratings_assignment(attribute):
+    part = cmp.Component(refdes_prefix="Q")
+
+    with pytest.raises(
+        TypeError,
+        match=rf"{part.refdes} \(Component\): {attribute} must be an "
+        r"earthground\.ratings\.Ratings, got object",
+    ):
+        setattr(part, attribute, object())
+
+
+@pytest.mark.parametrize("attribute", ["abs_max", "recommended"])
+def test_component_rejects_invalid_class_level_ratings_during_construction(attribute):
+    bad_ratings = type("BadRatings", (cmp.Component,), {attribute: object()})
+
+    with pytest.raises(
+        TypeError,
+        match=rf"Q\d+ \(BadRatings\): {attribute} must be an "
+        r"earthground\.ratings\.Ratings, got object",
+    ):
+        bad_ratings(refdes_prefix="Q")
+
+
+@pytest.mark.parametrize(
+    "consumer",
+    [
+        lambda design: design.check_electrical(),
+        lambda design: design.electrical_coverage(),
+        lambda design: design.validate(skip_footprint_check=True),
+        lambda design: design.thermal_report(),
+    ],
+)
+@pytest.mark.parametrize("attribute", ["abs_max", "recommended"])
+def test_ratings_consumers_reject_corrupted_component_state(consumer, attribute):
+    design = Design("Bad ratings")
+    part = design.add_component(cmp.Component(refdes_prefix="Q"))
+    # Simulate state loaded or mutated without going through Component.__setattr__.
+    object.__setattr__(part, attribute, object())
+
+    with pytest.raises(
+        TypeError,
+        match=rf"{part.refdes} \(Component\): {attribute} must be an "
+        r"earthground\.ratings\.Ratings, got object",
+    ):
+        consumer(design)

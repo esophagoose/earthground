@@ -47,8 +47,7 @@ def validate_net_name(
     """Return a valid net name or raise before it can enter design state."""
     if not isinstance(value, str):
         raise TypeError(
-            f"{owner} argument '{argument}' must be a str, "
-            f"got {type(value).__name__}"
+            f"{owner} argument '{argument}' must be a str, got {type(value).__name__}"
         )
     if not value:
         raise ValueError(f"{owner} argument '{argument}' cannot be empty")
@@ -58,6 +57,27 @@ def validate_net_name(
 def validate_net_names(owner: str, **names: object) -> None:
     for argument, value in names.items():
         validate_net_name(value, owner=owner, argument=argument)
+
+
+_RATINGS_ATTRIBUTES = ("abs_max", "recommended")
+
+
+def require_component_ratings(
+    component: "Component", attribute: str, value: object
+) -> Ratings:
+    """Return a component rating collection or raise a contextual type error."""
+    if isinstance(value, Ratings):
+        return value
+    refdes_index = getattr(component, "refdes_index", None)
+    identity = (
+        component.refdes if refdes_index is not None else type(component).__name__
+    )
+    raise TypeError(
+        f"{identity} ({type(component).__name__}): {attribute} must be an "
+        "earthground.ratings.Ratings, "
+        f"got {type(value).__name__}. Build it with Ratings(...), for example "
+        'Ratings(vgs=sv.volts(min=-20, max=20, source="datasheet")).'
+    )
 
 
 class Net:
@@ -96,6 +116,11 @@ class Component:
     requires = ()
     thermal = None
     power = None
+
+    def __setattr__(self, name, value):
+        if name in _RATINGS_ATTRIBUTES:
+            require_component_ratings(self, name, value)
+        super().__setattr__(name, value)
 
     def __init__(self, refdes_prefix="U"):
         """
@@ -138,6 +163,12 @@ class Component:
             Component.REFDES_MAP[self.refdes_prefix] = 0
         Component.REFDES_MAP[self.refdes_prefix] += 1
         self.refdes_index = Component.REFDES_MAP[self.refdes_prefix]
+        self.validate_ratings()
+
+    def validate_ratings(self) -> None:
+        """Validate instance- or class-declared component rating collections."""
+        for attribute in _RATINGS_ATTRIBUTES:
+            require_component_ratings(self, attribute, getattr(self, attribute))
 
     @property
     def lead_time(self) -> Optional[sv.ValueBounds]:

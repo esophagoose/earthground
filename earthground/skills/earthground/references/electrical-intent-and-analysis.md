@@ -20,6 +20,13 @@ part.recommended = Ratings(vcc=sv.volts(3.0, typ=3.3, max=3.6), ta=sv.celsius(-4
 
 `ValueBounds` normalizes compatible SI prefixes, supports interval arithmetic, and carries sources. `None` means unknown; use `sv.UNBOUNDED` only for an explicitly open endpoint. Ratings checks do not treat a typical-only value as a guaranteed limit. Useful constructors include `volts`, `amps`, `ohms`, `farads`, `watts`, `celsius`, `celsius_per_watt`, `ratio`, `weeks`, `millimeters`, and `mils`.
 
+Both `abs_max` and `recommended` must be `Ratings` instances. Their generic
+keys are typed datasheet metadata, not automatically enforced electrical
+rules: ERC consumes the ratings it understands, including per-pin absolute
+voltage limits and component-level `recommended["ta"]`, while thermal analysis
+uses `abs_max["tj"]`. Put limits that ERC must enforce on the corresponding
+typed pin specifications.
+
 ## Typed pins and electrical ERC
 
 Define pin specs in a physical-index-to-spec map:

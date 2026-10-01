@@ -448,6 +448,8 @@ def _check_global_nets(
 
 
 def check_design(design: "Design") -> ElectricalReport:
+    for component in design.iter_components():
+        component.validate_ratings()
     analysis = DesignAnalysis(design)
     checks = _check_global_nets(analysis, design.short_name)
 
@@ -465,6 +467,9 @@ def electrical_coverage(design: "Design"):
     total = 0
     rails = 0
     ratings = 0
+
+    for component in design.iter_components():
+        component.validate_ratings()
 
     def visit(current):
         nonlocal typed, total, rails, ratings
