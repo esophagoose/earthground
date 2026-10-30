@@ -136,6 +136,7 @@ class KicadExporter:
         )
         self._canonical_net_names: Dict[sch_lib.Design, Dict[str, str]] = {}
         self._resolved_net_names: tuple[str, ...] = ()
+        self.module_solder_mask_opening_ids: set[str] = set()
         self._refresh_resolved_net_names(schematic)
 
         if pcb_path:
@@ -246,6 +247,16 @@ class KicadExporter:
             net_name_resolver=self.resolve_net_name
         ):
             self.add_zone(zone)
+
+        # Flattening emits root-owned openings first. Keep module UUIDs so the
+        # placement tool can exclude those graphics even after a KiCad edit.
+        root_opening_count = len(schematic.layout.solder_mask_openings)
+        for index, opening in enumerate(
+            schematic.layout.flatten_solder_mask_openings()
+        ):
+            graphic = self.add_solder_mask_opening(opening)
+            if index >= root_opening_count:
+                self.module_solder_mask_opening_ids.add(graphic.uuid)
 
         for via in schematic.layout.flatten_vias(
             net_name_resolver=self.resolve_net_name
@@ -675,6 +686,17 @@ class KicadExporter:
         zone.priority = config.priority
         zone.locked = config.locked
         return zone
+
+    def add_solder_mask_opening(self, config: layout_lib.SolderMaskOpening):
+        opening = pcb.GraphicPoly(
+            points=[Point(x=point.x, y=point.y) for point in config.outline],
+            layer=f"{'B' if _is_bottom_layer(config.layer) else 'F'}.Mask",
+            stroke=pcb.Stroke(width=config.stroke_width),
+            fill="solid",
+            uuid=str(uuid.uuid4()),
+        )
+        self.board.graphic_item.append(opening)
+        return opening
 
     def add_via(self, config: layout_lib.ViaConfig):
         net_name = cmp.validate_net_name(config.net_name, owner="add_via()")

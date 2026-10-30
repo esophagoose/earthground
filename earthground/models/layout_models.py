@@ -27,6 +27,15 @@ def normalize_copper_layer(value: object) -> str:
     return layer
 
 
+def normalize_layout_layer(value: object) -> str:
+    if value is None:
+        return "TOP"
+    layer = str(value).strip().upper()
+    if layer not in {"TOP", "BOTTOM"}:
+        raise ValueError(f"Invalid layer '{layer}'")
+    return layer
+
+
 def _validate_net_name(value: object) -> str:
     if not isinstance(value, str):
         raise TypeError("net must be a string")
@@ -44,16 +53,7 @@ class LayoutPlacementModel(BaseModel):
     y: float
     rotation: float
 
-    @field_validator("layer", mode="before")
-    @classmethod
-    def normalize_layer(cls, value: object) -> str:
-        if value is None:
-            return "TOP"
-
-        layer = str(value).strip().upper()
-        if layer not in {"TOP", "BOTTOM"}:
-            raise ValueError(f"Invalid layer '{layer}'")
-        return layer
+    _normalize_layer = field_validator("layer", mode="before")(normalize_layout_layer)
 
 
 class LayoutPlacementMap(RootModel[dict[str, LayoutPlacementModel]]):
@@ -140,6 +140,16 @@ class LayoutZoneModel(BaseModel):
         return [normalize_copper_layer(layer) for layer in value]
 
 
+class LayoutSolderMaskOpeningModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outline: list[LayoutPointModel] = Field(min_length=3)
+    layer: Literal["TOP", "BOTTOM"] = "TOP"
+    stroke_width: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+
+    _normalize_layer = field_validator("layer", mode="before")(normalize_layout_layer)
+
+
 class LayoutFileModel(BaseModel):
     """Versioned layout sidecar, with compatibility for legacy placement maps."""
 
@@ -151,6 +161,7 @@ class LayoutFileModel(BaseModel):
     tracks: list[LayoutTrackModel] | None = None
     vias: list[LayoutViaModel] | None = None
     zones: list[LayoutZoneModel] | None = None
+    solder_mask_openings: list[LayoutSolderMaskOpeningModel] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -164,6 +175,7 @@ class LayoutFileModel(BaseModel):
             "tracks",
             "vias",
             "zones",
+            "solder_mask_openings",
         }
         if not value or not (structured_keys & set(value)):
             return {"schema_version": 1, "placements": value}

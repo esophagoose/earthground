@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-10-30
+
+### Added
+
+- Standalone solder mask openings in `layout.solder_mask_openings`, with
+  polygon outlines, a rectangle helper, front/back selection, optional border
+  widths, layout YAML loading, and hierarchical module transforms.
+- KiCad export emits filled mask polygons independently of components, nets,
+  copper, and solder paste.
+- `earthground kicad place` captures filled mask rectangles, polygons, and
+  solid graphical zones, including additions, moves, resizing, side changes,
+  and deletions. Capture preserves border widths and excludes footprint and
+  module-owned openings from board-level layout YAML.
+
 ## [0.13.6] - 2026-10-01
 
 ### Fixed

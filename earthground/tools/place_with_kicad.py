@@ -52,6 +52,9 @@ class PlaceWithKicad:
     child_to_module: dict[str, str] = dataclasses.field(
         default_factory=dict, init=False
     )
+    module_solder_mask_opening_ids: set[str] = dataclasses.field(
+        default_factory=set, init=False
+    )
 
     def __post_init__(self):
         self.script_path = pathlib.Path(self.script_path).resolve()
@@ -348,6 +351,7 @@ class PlaceWithKicad:
             "tracks",
             "vias",
             "zones",
+            "solder_mask_openings",
         }
         if not data or not (structured_keys & set(data)):
             return {
@@ -426,6 +430,38 @@ class PlaceWithKicad:
         if zone.name:
             result["name"] = zone.name
         return result
+
+    @classmethod
+    def solder_mask_opening_to_yaml_entry(
+        cls, opening: layout_lib.SolderMaskOpening
+    ) -> dict:
+        # Normalize both the starting vertex and winding: KiCad may reverse
+        # either without changing the aperture, including on flipped modules.
+        points = tuple(
+            (round(point.x, 6), round(point.y, 6)) for point in opening.outline
+        )
+        if points[0] == points[-1]:
+            points = points[:-1]
+        outlines = []
+        for winding in (points, points[::-1]):
+            first = min(range(len(winding)), key=winding.__getitem__)
+            outlines.append(winding[first:] + winding[:first])
+        result = {
+            "layer": opening.layer.name,
+            "outline": [{"x": x, "y": y} for x, y in min(outlines)],
+        }
+        if opening.stroke_width:
+            result["stroke_width"] = round(opening.stroke_width, 6)
+        return result
+
+    def snapshot_solder_mask_openings(self, snapshot) -> list[dict]:
+        entries = [
+            self.solder_mask_opening_to_yaml_entry(opening)
+            for identifier, opening in snapshot.solder_mask_openings.items()
+            if identifier not in self.module_solder_mask_opening_ids
+        ]
+        entries.sort(key=lambda item: yaml.safe_dump(item, sort_keys=True))
+        return entries
 
     @classmethod
     def copper_to_yaml_sections(cls, snapshot) -> dict[str, list[dict]]:
@@ -618,11 +654,15 @@ class PlaceWithKicad:
         if self.design is None:
             raise ValueError("design must be loaded before exporting the board")
         pcb_dir = self.script_path.parent
-        kicad_exporter.KicadExporter(
+        exporter = kicad_exporter.KicadExporter(
             self.design,
             add_silkscreen_text=False,
             add_fab_text=False,
-        ).save(output_folder=str(pcb_dir))
+        )
+        exporter.save(output_folder=str(pcb_dir))
+        self.module_solder_mask_opening_ids = set(
+            exporter.module_solder_mask_opening_ids
+        )
         self.pcb_path = pcb_dir / f"{self.design.name}.kicad_pcb"
         return self.pcb_path
 
@@ -659,11 +699,22 @@ class PlaceWithKicad:
                 current_copper = self.subtract_copper_sections(
                     self.copper_to_yaml_sections(current), module_copper
                 )
+                current_mask = self.snapshot_solder_mask_openings(current)
                 if last_snapshot is None:
                     print(
                         f"  Initial snapshot: {len(current_positions)} footprints, "
-                        f"{len(current.tracks)} tracks, {len(current.zones)} zones"
+                        f"{len(current.tracks)} tracks, {len(current.zones)} zones, "
+                        f"{len(current_mask)} solder mask openings"
                     )
+                    # Capture Python-authored top-level openings even if the
+                    # user makes no edits after opening the board.
+                    if (
+                        current_mask
+                        and yaml_data.get("solder_mask_openings") != current_mask
+                    ):
+                        yaml_data["solder_mask_openings"] = current_mask
+                        self.write_yaml(self.yaml_path, yaml_data)
+                        dirty = True
                     last_snapshot = current
                     continue
 
@@ -679,8 +730,11 @@ class PlaceWithKicad:
                     for section in ("tracks", "vias", "zones")
                     if current_copper[section] != last_copper[section]
                 }
+                mask_changed = current_mask != self.snapshot_solder_mask_openings(
+                    last_snapshot
+                )
 
-                if positions_changed or copper_changed:
+                if positions_changed or copper_changed or mask_changed:
                     changed = self.changed_refs(last_positions, current_positions)
 
                     if positions_changed:
@@ -725,6 +779,10 @@ class PlaceWithKicad:
                     for section in sorted(copper_changed):
                         yaml_data[section] = current_copper[section]
                         print(f"  {section}: {len(current_copper[section])} item(s)")
+
+                    if mask_changed:
+                        yaml_data["solder_mask_openings"] = current_mask
+                        print(f"  solder_mask_openings: {len(current_mask)} item(s)")
 
                     self.write_yaml(self.yaml_path, yaml_data)
                     dirty = True

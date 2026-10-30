@@ -206,6 +206,64 @@ class Layer(enum.Enum):
     BOTTOM = enum.auto()
 
 
+@dataclasses.dataclass(frozen=True)
+class SolderMaskOpening:
+    """Filled mask aperture in layout-local millimeters, independent of copper."""
+
+    outline: tuple[LayoutPoint, ...]
+    layer: Layer = Layer.TOP
+    stroke_width: float = 0.0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "outline", tuple(self.outline))
+        if not isinstance(self.layer, Layer):
+            raise ValueError(
+                "SolderMaskOpening layer must be Layer.TOP or Layer.BOTTOM"
+            )
+        if not math.isfinite(self.stroke_width) or self.stroke_width < 0:
+            raise ValueError(
+                "SolderMaskOpening stroke_width must be finite and non-negative"
+            )
+        if len(self.outline) < 3:
+            raise ValueError(
+                "SolderMaskOpening outline must contain at least three points"
+            )
+        if not all(
+            math.isfinite(point.x) and math.isfinite(point.y) for point in self.outline
+        ):
+            raise ValueError("SolderMaskOpening outline coordinates must be finite")
+        twice_area = sum(
+            start.x * end.y - end.x * start.y
+            for start, end in zip(self.outline, self.outline[1:] + self.outline[:1])
+        )
+        if twice_area == 0:
+            raise ValueError("SolderMaskOpening outline must have non-zero area")
+
+    @classmethod
+    def rectangle(
+        cls,
+        bounds: BoundingBox,
+        *,
+        layer: Layer = Layer.TOP,
+        stroke_width: float = 0.0,
+    ) -> "SolderMaskOpening":
+        """Create a rectangular opening from bounds in layout-local millimeters."""
+        if bounds.width() <= 0 or bounds.height() <= 0:
+            raise ValueError(
+                "SolderMaskOpening rectangle must have positive width and height"
+            )
+        return cls(
+            outline=(
+                LayoutPoint(bounds.x1, bounds.y1),
+                LayoutPoint(bounds.x2, bounds.y1),
+                LayoutPoint(bounds.x2, bounds.y2),
+                LayoutPoint(bounds.x1, bounds.y2),
+            ),
+            layer=layer,
+            stroke_width=stroke_width,
+        )
+
+
 class FabLine(NamedTuple):
     start: Position
     end: Position
@@ -335,6 +393,7 @@ class Layout:
         self.vias: list[ViaConfig] = []
         self.pours: list[PourLayer] = []
         self.zones: list[Zone] = []
+        self.solder_mask_openings: list[SolderMaskOpening] = []
         self.silk: list[SilkLine] = []
         self.fab: list[FabLine | FabText] = []
 
@@ -674,6 +733,19 @@ class Layout:
                 for zone in layout_file.zones
             ]
 
+        solder_mask_openings = None
+        if layout_file.solder_mask_openings is not None:
+            solder_mask_openings = [
+                SolderMaskOpening(
+                    outline=tuple(
+                        LayoutPoint(point.x, point.y) for point in opening.outline
+                    ),
+                    layer=Layer[opening.layer],
+                    stroke_width=opening.stroke_width,
+                )
+                for opening in layout_file.solder_mask_openings
+            ]
+
         # Mutate only after the complete document has validated and converted.
         self.placement = placements
         self.placement_overrides = placement_overrides
@@ -685,6 +757,8 @@ class Layout:
             self.zones = zones
             # Structured zones supersede legacy full-board pours.
             self.pours = []
+        if solder_mask_openings is not None:
+            self.solder_mask_openings = solder_mask_openings
         return placements
 
     def load_placements_from_yaml(self, path: str | Path) -> Dict[str, Placement]:
@@ -900,6 +974,29 @@ class Layout:
                             )
                             for point in item.outline
                         ),
+                    )
+                )
+        return flattened
+
+    def flatten_solder_mask_openings(self) -> list[SolderMaskOpening]:
+        flattened = list(self.solder_mask_openings)
+        for cid, component in self.design.components.items():
+            if not isinstance(component, cmp.ModuleComponent):
+                continue
+            module_layout = self.get_placement(cid)
+            for item in component.parent.layout.flatten_solder_mask_openings():
+                flattened.append(
+                    dataclasses.replace(
+                        item,
+                        outline=tuple(
+                            transform_point(
+                                point,
+                                module_layout.component,
+                                reflect_x=module_layout.layer is Layer.BOTTOM,
+                            )
+                            for point in item.outline
+                        ),
+                        layer=combine_layer(module_layout.layer, item.layer),
                     )
                 )
         return flattened

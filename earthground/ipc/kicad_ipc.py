@@ -10,14 +10,15 @@ Requirements:
     - pip install kicad-python
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 from kipy import KiCad
 from kipy.board import Board
-from kipy.board_types import FootprintInstance
+from kipy.board_types import BoardPolygon, BoardRectangle, FootprintInstance
 from kipy.geometry import Angle, Vector2
-from kipy.proto.board.board_types_pb2 import ViaType
+from kipy.proto.board.board_types_pb2 import ViaType, ZoneFillMode
+from kipy.proto.common.types.enums_pb2 import StrokeLineStyle
 from kipy.util.board_layer import canonical_name
 from kipy.util.units import to_mm
 
@@ -54,6 +55,9 @@ class BoardSnapshot:
     tracks: tuple[layout_lib.Track, ...]
     vias: tuple[layout_lib.ViaConfig, ...]
     zones: tuple[layout_lib.Zone, ...]
+    solder_mask_openings: dict[str, layout_lib.SolderMaskOpening] = field(
+        default_factory=dict
+    )
 
 
 class KicadIpc:
@@ -129,7 +133,9 @@ class KicadIpc:
         return layout_lib.LayoutPoint(to_mm(point.x), to_mm(point.y))
 
     @classmethod
-    def _polyline_points(cls, polyline) -> tuple[layout_lib.LayoutPoint, ...]:
+    def _polyline_points(
+        cls, polyline, *, owner: str = "Zones"
+    ) -> tuple[layout_lib.LayoutPoint, ...]:
         points = getattr(polyline, "points", None)
         if points is None:
             points = []
@@ -137,7 +143,7 @@ class KicadIpc:
                 if hasattr(node, "has_point"):
                     if not node.has_point:
                         raise ValueError(
-                            "Zones with curved outline segments cannot be written "
+                            f"{owner} with curved outline segments cannot be written "
                             "to layout YAML"
                         )
                     points.append(node.point)
@@ -231,13 +237,105 @@ class KicadIpc:
             result[ref] = self._fp_position(fp)
         return result
 
+    @classmethod
+    def _solder_mask_opening(cls, item) -> layout_lib.SolderMaskOpening | None:
+        layer = canonical_name(item.layer)
+        if layer not in {"F.Mask", "B.Mask"}:
+            return None
+        if not item.attributes.fill.filled:
+            raise ValueError(
+                "Only filled mask rectangles and polygons can be written to layout YAML"
+            )
+        if item.attributes.stroke.width and item.attributes.stroke.style not in {
+            StrokeLineStyle.SLS_UNKNOWN,
+            StrokeLineStyle.SLS_DEFAULT,
+            StrokeLineStyle.SLS_SOLID,
+        }:
+            raise ValueError(
+                "Mask shapes with dashed borders cannot be written to layout YAML"
+            )
+        if isinstance(item, BoardRectangle):
+            start, end = cls._point(item.top_left), cls._point(item.bottom_right)
+            points = (
+                start,
+                layout_lib.LayoutPoint(end.x, start.y),
+                end,
+                layout_lib.LayoutPoint(start.x, end.y),
+            )
+        elif isinstance(item, BoardPolygon):
+            if len(item.polygons) != 1 or item.polygons[0].holes:
+                raise ValueError(
+                    "Mask polygons must have one outline and no holes to be written to layout YAML"
+                )
+            points = cls._polyline_points(
+                item.polygons[0].outline, owner="Mask polygons"
+            )
+        else:
+            raise ValueError(
+                "Only filled mask rectangles and polygons can be written to layout YAML"
+            )
+        return layout_lib.SolderMaskOpening(
+            outline=points,
+            layer=(
+                layout_lib.Layer.TOP if layer == "F.Mask" else layout_lib.Layer.BOTTOM
+            ),
+            stroke_width=to_mm(item.attributes.stroke.width),
+        )
+
     def get_board_snapshot(self) -> BoardSnapshot:
-        """Read editable placement and copper geometry from the open board."""
+        """Read editable placement, copper, and standalone mask geometry."""
+        footprints = self._get_kicad_footprints()
+        zones = self._board.get_zones()
+        footprint_shape_ids = {
+            shape.id.value
+            for footprint in footprints
+            for shape in footprint.definition.shapes
+        }
+        mask_openings = {
+            item.id.value: opening
+            for item in self._board.get_shapes()
+            if item.id.value not in footprint_shape_ids
+            if (opening := self._solder_mask_opening(item)) is not None
+        }
+        copper_zones = []
+        for zone in zones:
+            layers = [canonical_name(layer) for layer in zone.layers]
+            if not any(layer in {"F.Mask", "B.Mask"} for layer in layers):
+                copper_zones.append(self._zone(zone))
+                continue
+            if zone.is_rule_area() or any(
+                layer not in {"F.Mask", "B.Mask"} for layer in layers
+            ):
+                raise ValueError(
+                    "Mask zones must use only mask layers and cannot be rule areas"
+                )
+            if len(zone.proto.outline.polygons) != 1 or zone.outline.holes:
+                raise ValueError(
+                    "Mask zones must have one outline and no holes to be written to layout YAML"
+                )
+            if zone.fill_mode not in {ZoneFillMode.ZFM_UNKNOWN, ZoneFillMode.ZFM_SOLID}:
+                raise ValueError("Hatched mask zones cannot be written to layout YAML")
+            outline = self._polyline_points(zone.outline.outline, owner="Mask zones")
+            for layer in layers:
+                mask_openings[f"{zone.id.value}:{layer}"] = (
+                    layout_lib.SolderMaskOpening(
+                        outline=outline,
+                        layer=(
+                            layout_lib.Layer.TOP
+                            if layer == "F.Mask"
+                            else layout_lib.Layer.BOTTOM
+                        ),
+                    )
+                )
         return BoardSnapshot(
-            positions=self.get_all_positions(),
+            positions={
+                footprint.reference_field.text.value: self._fp_position(footprint)
+                for footprint in footprints
+            },
             tracks=tuple(self._track(item) for item in self._board.get_tracks()),
             vias=tuple(self._via(item) for item in self._board.get_vias()),
-            zones=tuple(self._zone(item) for item in self._board.get_zones()),
+            zones=tuple(copper_zones),
+            solder_mask_openings=mask_openings,
         )
 
     def move(

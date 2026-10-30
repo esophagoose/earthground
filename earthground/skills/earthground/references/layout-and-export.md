@@ -118,9 +118,26 @@ For a module, place its virtual module refdes in the parent and its physical par
 - `tracks`: `TrackSegment` or `TrackArc`, in root-board coordinates.
 - `vias`: `ViaConfig(location, net_name, hole_size, drill_size)`; the net must exist in exported nets.
 - `zones`: polygonal `Zone` objects for ordinary copper areas on one or more layers.
+- `solder_mask_openings`: standalone `SolderMaskOpening(outline, layer=Layer.TOP)` polygons, independent of components and nets. Use `SolderMaskOpening.rectangle(BoundingBox(x1, y1, x2, y2), layer=Layer.TOP)` for rectangular thermal bump-up areas. Coordinates are local millimeters; module transforms and side flips apply. Export fills `F.Mask` or `B.Mask` only; provide the underlying copper separately. No solder paste is added.
 - `fab`: `FabLine` or `FabText` items.
 
 `traces` remains as a compatibility alias for `tracks`.
+
+Layout YAML accepts `solder_mask_openings` entries with an `outline` list of
+`{x, y}` points, an optional `layer` (`TOP` or `BOTTOM`), and optional
+`stroke_width` (non-negative millimeters, default zero).
+The outline closes automatically and must have at least three finite points
+and non-zero area. Omitting the section preserves authored openings; `[]`
+clears them. Interactive placement captures filled board-level rectangles,
+straight-edged polygons, and solid graphical zones on `F.Mask` and `B.Mask`,
+including initial Python openings and subsequent additions, moves, resizing,
+side changes, and deletions.
+Border widths are preserved and vertex order is normalized for stable YAML.
+Footprint mask graphics and exported module-owned openings are excluded; module
+ownership is tracked by UUID, so moving a module opening does not duplicate it
+at the root. Edit module openings in their source layouts. Circles, unfilled
+shapes, curved edges, holes, multiple outlines, hatched zones, and dashed borders
+report an IPC error instead of silently changing geometry or overwriting the YAML.
 
 ## KiCad
 

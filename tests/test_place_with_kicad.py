@@ -1,14 +1,35 @@
 from types import SimpleNamespace
 
+import pytest
+from pykicad import read_from_file
+import pykicad.models.pcb as pcb
 import yaml
 
 import earthground.components as cmp
 import earthground.layout as layout_lib
 import earthground.tools.place_with_kicad as place_module
 from earthground.cli import main as cli_main
+from earthground.ipc.kicad_ipc import BoardSnapshot
 from earthground.schematic import Design
 from earthground.library.integrated_circuits.voltage_regulators.linear import lm317
 from earthground.tools.place_with_kicad import PlaceWithKicad
+
+
+class SnapshotIpc:
+    def __init__(self, snapshots):
+        self.snapshots = iter(snapshots)
+
+    def get_board_snapshot(self):
+        try:
+            return next(self.snapshots)
+        except StopIteration:
+            raise KeyboardInterrupt
+
+
+def _mask_snapshot(openings):
+    return BoardSnapshot(
+        positions={}, tracks=(), vias=(), zones=(), solder_mask_openings=openings
+    )
 
 
 def test_load_design_from_script_uses_shared_design_class_discovery(tmp_path):
@@ -62,6 +83,8 @@ def test_export_board_hides_silkscreen_and_fab_text(tmp_path, monkeypatch):
     observed = {}
 
     class FakeExporter:
+        module_solder_mask_opening_ids = set()
+
         def __init__(self, design, **kwargs):
             observed["design"] = design
             observed["options"] = kwargs
@@ -332,8 +355,8 @@ def test_poll_loop_does_not_write_module_copper_to_top_level_yaml(tmp_path):
     )
     snapshots = iter(
         [
-            SimpleNamespace(positions={}, tracks=(module_track,), vias=(), zones=()),
-            SimpleNamespace(
+            BoardSnapshot(positions={}, tracks=(module_track,), vias=(), zones=()),
+            BoardSnapshot(
                 positions={},
                 tracks=(module_track, top_level_track),
                 vias=(),
@@ -415,10 +438,10 @@ def test_poll_loop_persists_deletion_of_last_track(tmp_path):
     )
     snapshots = iter(
         [
-            SimpleNamespace(
+            BoardSnapshot(
                 positions={"R1": position}, tracks=(track,), vias=(), zones=()
             ),
-            SimpleNamespace(positions={"R1": position}, tracks=(), vias=(), zones=()),
+            BoardSnapshot(positions={"R1": position}, tracks=(), vias=(), zones=()),
         ]
     )
 
@@ -430,8 +453,7 @@ def test_poll_loop_persists_deletion_of_last_track(tmp_path):
                 raise KeyboardInterrupt
 
     yaml_path = tmp_path / "layout.yaml"
-    yaml_path.write_text(
-        """
+    yaml_path.write_text("""
 schema_version: 1
 placements:
   R1: {x: 1, y: 2, rotation: 0}
@@ -442,8 +464,7 @@ tracks:
     width: 0.25
     start: {x: 1, y: 2}
     end: {x: 3, y: 4}
-""".lstrip()
-    )
+""".lstrip())
     tool = PlaceWithKicad(
         script_path=tmp_path / "design.py",
         yaml_path=yaml_path,
@@ -454,6 +475,156 @@ tracks:
     tool.poll_loop(FakeIpc())
 
     assert yaml.safe_load(yaml_path.read_text())["tracks"] == []
+
+
+def test_poll_loop_captures_initial_python_authored_mask_without_editor_changes(
+    tmp_path,
+):
+    opening = layout_lib.SolderMaskOpening.rectangle(layout_lib.BoundingBox(1, 2, 4, 6))
+    tool = PlaceWithKicad(tmp_path / "board.py", poll_interval=0)
+    tool.design = Design("Board")
+    tool.design.layout.solder_mask_openings.append(opening)
+    tool.export_board()
+    board = read_from_file(tool.pcb_path).model
+    graphic = next(item for item in board.graphic_item if item.layer == "F.Mask")
+
+    tool.poll_loop(SnapshotIpc([_mask_snapshot({graphic.uuid: opening})]))
+
+    assert yaml.safe_load(tool.yaml_path.read_text())["solder_mask_openings"] == [
+        {
+            "layer": "TOP",
+            "outline": [
+                {"x": 1, "y": 2},
+                {"x": 1, "y": 6},
+                {"x": 4, "y": 6},
+                {"x": 4, "y": 2},
+            ],
+        }
+    ]
+
+
+@pytest.mark.parametrize("action", ["add", "move", "resize", "flip", "delete"])
+def test_poll_loop_captures_mask_edits_and_round_trips_yaml_to_board(tmp_path, action):
+    original = layout_lib.SolderMaskOpening.rectangle(
+        layout_lib.BoundingBox(1, 2, 4, 6)
+    )
+    changed = {
+        "add": original,
+        "move": layout_lib.SolderMaskOpening.rectangle(
+            layout_lib.BoundingBox(11, 12, 14, 16)
+        ),
+        "resize": layout_lib.SolderMaskOpening.rectangle(
+            layout_lib.BoundingBox(1, 2, 8, 9), stroke_width=0.2
+        ),
+        "flip": layout_lib.SolderMaskOpening.rectangle(
+            layout_lib.BoundingBox(1, 2, 4, 6), layer=layout_lib.Layer.BOTTOM
+        ),
+    }.get(action)
+    before = {} if action == "add" else {"mask": original}
+    after = {} if action == "delete" else {"mask": changed}
+    document = {"schema_version": 1, "placements": {}, "overrides": {}, "zones": []}
+    if before:
+        document["solder_mask_openings"] = [
+            PlaceWithKicad.solder_mask_opening_to_yaml_entry(original)
+        ]
+    tool = PlaceWithKicad(tmp_path / "board.py", poll_interval=0)
+    tool.design = Design("Board")
+    tool.yaml_path.write_text(yaml.safe_dump(document))
+
+    tool.poll_loop(SnapshotIpc([_mask_snapshot(before), _mask_snapshot(after)]))
+
+    saved = yaml.safe_load(tool.yaml_path.read_text())
+    expected = (
+        []
+        if changed is None
+        else [PlaceWithKicad.solder_mask_opening_to_yaml_entry(changed)]
+    )
+    assert saved == {**document, "solder_mask_openings": expected}
+    restored = Design("Restored")
+    restored.layout.load_layout_from_yaml(tool.yaml_path)
+    exporter = place_module.kicad_exporter.KicadExporter(restored)
+    exporter.convert_to_kicad(restored)
+    polygons = [
+        item
+        for item in exporter.board.graphic_item
+        if isinstance(item, pcb.GraphicPoly)
+    ]
+    assert len(polygons) == len(after)
+    if changed is not None:
+        assert polygons[0].layer == ("B.Mask" if action == "flip" else "F.Mask")
+        assert polygons[0].stroke.width == changed.stroke_width
+        assert {(point.x, point.y) for point in polygons[0].points} == {
+            (point.x, point.y) for point in changed.outline
+        }
+
+
+def test_poll_loop_excludes_module_mask_by_uuid_even_after_move_or_delete(tmp_path):
+    design = Design("Board")
+    opening = layout_lib.SolderMaskOpening.rectangle(layout_lib.BoundingBox(1, 2, 4, 6))
+    design.layout.solder_mask_openings.append(opening)
+    module = design.add_module(Design("Module", "MOD"))
+    # Deliberately overlap the root aperture: ownership must use identity.
+    module.layout.solder_mask_openings.append(opening)
+    design.layout.placement["MOD1"] = layout_lib.Placement.identity()
+    tool = PlaceWithKicad(tmp_path / "board.py", poll_interval=0)
+    tool.design = design
+    tool.export_board()
+    board = read_from_file(tool.pcb_path).model
+    mask_ids = {item.uuid for item in board.graphic_item if item.layer == "F.Mask"}
+    assert len(tool.module_solder_mask_opening_ids) == 1
+    module_id = next(iter(tool.module_solder_mask_opening_ids))
+    root_id = next(iter(mask_ids - {module_id}))
+    moved = layout_lib.SolderMaskOpening.rectangle(
+        layout_lib.BoundingBox(10, 10, 20, 20)
+    )
+
+    tool.poll_loop(
+        SnapshotIpc(
+            [
+                _mask_snapshot({root_id: opening, module_id: opening}),
+                _mask_snapshot({root_id: opening, module_id: moved}),
+                _mask_snapshot({root_id: opening}),
+            ]
+        )
+    )
+
+    saved = yaml.safe_load(tool.yaml_path.read_text())["solder_mask_openings"]
+    assert saved == [PlaceWithKicad.solder_mask_opening_to_yaml_entry(opening)]
+
+
+def test_mask_serialization_is_stable_across_order_winding_and_vertex_start(tmp_path):
+    opening = layout_lib.SolderMaskOpening.rectangle(layout_lib.BoundingBox(1, 2, 4, 6))
+    reversed_opening = layout_lib.SolderMaskOpening(
+        tuple(reversed(opening.outline[2:] + opening.outline[:2]))
+    )
+    other = layout_lib.SolderMaskOpening.rectangle(layout_lib.BoundingBox(5, 2, 8, 6))
+    tool = PlaceWithKicad(tmp_path / "board.py", poll_interval=0)
+
+    assert tool.snapshot_solder_mask_openings(
+        _mask_snapshot({"a": opening, "b": other})
+    ) == tool.snapshot_solder_mask_openings(
+        _mask_snapshot({"b": other, "a": reversed_opening})
+    )
+
+
+def test_initial_empty_mask_snapshot_preserves_existing_yaml(tmp_path):
+    tool = PlaceWithKicad(tmp_path / "board.py", poll_interval=0)
+    tool.design = Design("Board")
+    contents = yaml.safe_dump(
+        {
+            "solder_mask_openings": [
+                {
+                    "layer": "BOTTOM",
+                    "outline": [{"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 0, "y": 1}],
+                }
+            ]
+        }
+    )
+    tool.yaml_path.write_text(contents)
+
+    tool.poll_loop(SnapshotIpc([_mask_snapshot({})]))
+
+    assert tool.yaml_path.read_text() == contents
 
 
 def test_earthground_kicad_place_dispatches_existing_workflow(tmp_path, monkeypatch):

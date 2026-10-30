@@ -7,8 +7,8 @@ project = "earthground"
 copyright = "2024"
 author = "esophagoose"
 
-release = "0.11.2"
-version = "0.11"
+release = "0.14.0"
+version = "0.14"
 
 extensions = [
     "sphinx.ext.duration",
