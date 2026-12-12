@@ -1,6 +1,8 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+from unittest.mock import Mock
 
 import pytest
 import yaml
@@ -10,6 +12,72 @@ from earthground.cli import main as earthground_main
 from earthground.footprint_types import KicadFootprintRef
 from earthground.importers.kicad import KicadImporter
 from earthground.cli.generate_kicad_footprints import main
+
+
+@pytest.fixture
+def version_run(monkeypatch):
+    catalog._probe_kicad_version.cache_clear()
+    run = Mock(return_value=subprocess.CompletedProcess([], 0, "10.0.6\n", ""))
+    monkeypatch.setattr(catalog.subprocess, "run", run)
+    yield run
+    catalog._probe_kicad_version.cache_clear()
+
+
+def test_kicad_version_is_cached_per_executable(tmp_path, version_run):
+    first = tmp_path / "kicad-10" / "kicad-cli"
+    second = tmp_path / "kicad-11" / "kicad-cli"
+    version_run.side_effect = [
+        subprocess.CompletedProcess([], 0, "10.0.6\n", ""),
+        subprocess.CompletedProcess([], 0, "", "11.0.0\n"),
+    ]
+
+    assert catalog.get_kicad_version(first) == "10.0.6"
+    assert catalog.get_kicad_version(first) == "10.0.6"
+    assert catalog.get_kicad_version(second) == "11.0.0"
+    assert catalog.get_kicad_version(first) == "10.0.6"
+    assert catalog.get_kicad_version(second) == "11.0.0"
+    assert version_run.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        FileNotFoundError("missing KiCad"),
+        subprocess.TimeoutExpired("kicad-cli", 10),
+        subprocess.CalledProcessError(1, "kicad-cli"),
+    ],
+)
+def test_failed_kicad_version_probes_are_retried(tmp_path, version_run, error):
+    executable = tmp_path / "kicad-cli"
+    version_run.side_effect = [
+        error,
+        subprocess.CompletedProcess([], 0, "10.0.6\n", ""),
+    ]
+
+    assert catalog.get_kicad_version(executable) == "unknown"
+    assert catalog.get_kicad_version(executable) == "10.0.6"
+    assert catalog.get_kicad_version(executable) == "10.0.6"
+    assert version_run.call_count == 2
+
+
+def test_missing_kicad_executable_needs_no_probe(version_run):
+    assert catalog.get_kicad_version(None) == "unknown"
+    version_run.assert_not_called()
+
+
+def test_footprint_importers_reuse_kicad_version(tmp_path, monkeypatch, version_run):
+    root = tmp_path / "footprints"
+    _make_library(root, "Library", ["Part"])
+    config_path = _write_config(tmp_path, root)
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["kicad"]["executable"] = str(tmp_path / "kicad-cli")
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    monkeypatch.setenv("EARTHGROUND_PROJECT_ROOT", str(tmp_path))
+
+    for _ in range(4):
+        footprint = KicadImporter().import_footprint("Library", "Part")
+        assert footprint.name == "Part"
+    version_run.assert_called_once()
 
 
 def _make_library(root: Path, library: str, footprints: list[str]) -> Path:

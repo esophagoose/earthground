@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Iterable, Optional, Sequence, Union
 
 import yaml
@@ -203,20 +204,26 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(number) for number in numbers) if numbers else (0,)
 
 
+@cache
+def _probe_kicad_version(executable: str) -> str:
+    result = subprocess.run(
+        [executable, "version"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return result.stdout.strip() or result.stderr.strip() or "unknown"
+
+
 def get_kicad_version(executable: Optional[pathlib.Path]) -> str:
+    """Reuse successful probes per executable; leave failed probes retryable."""
     if executable is None:
         return "unknown"
     try:
-        result = subprocess.run(
-            [str(executable), "version"],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        return _probe_kicad_version(str(executable))
     except (OSError, subprocess.SubprocessError):
         return "unknown"
-    return result.stdout.strip() or result.stderr.strip() or "unknown"
 
 
 def _executable_candidates(platform_name: str) -> list[pathlib.Path]:
